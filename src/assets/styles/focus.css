@@ -1,0 +1,127 @@
+/* Import Tailwind */
+@import '../../index.css';
+
+/* Focus Mode Specific Styles */
+.focus-mode-container {
+  position: fixed;
+  inset: 0;
+  background-color: white;
+  z-index: 50;
+}
+
+/* Timer Components */
+.timer-container {
+  position: relative;
+  width: 200px;
+  height: 200px;
+  margin: 2rem auto;
+}
+
+.timer-circle {
+  transform: rotate(-90deg);
+  transform-origin: center;
+}
+
+.timer-progress {
+  fill: none;
+  stroke: #3B82F6;
+  stroke-width: 8;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 1s linear;
+}
+
+.timer-background {
+  fill: none;
+  stroke: #E5E7EB;
+  stroke-width: 8;
+}
+
+.timer-text {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 2rem;
+  font-weight: 600;
+  color: #1F2937;
+}
+
+/* Controls */
+.focus-controls {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 1rem;
+  background-color: white;
+  border-top: 1px solid #E5E7EB;
+  box-shadow: 0 -4px 6px -1px rgba(0, 0, 0, 0.1);
+}
+
+/* Sound Player */
+.sound-player {
+  margin-top: 1rem;
+  padding: 1rem;
+  background-color: #F9FAFB;
+  border-radius: 0.5rem;
+}
+
+.volume-control {
+  width: 100%;
+  height: 4px;
+  background-color: #E5E7EB;
+  border-radius: 2px;
+  appearance: none;
+}
+
+.volume-control::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background-color: #3B82F6;
+  cursor: pointer;
+  transition: transform 0.2s;
+}
+
+.volume-control::-webkit-slider-thumb:hover {
+  transform: scale(1.1);
+}
+
+/* Task List */
+.task-list {
+  max-width: 600px;
+  margin: 2rem auto;
+  padding: 0 1rem;
+}
+
+.task-item {
+  display: flex;
+  align-items: center;
+  padding: 0.75rem;
+  margin-bottom: 0.5rem;
+  background-color: #F9FAFB;
+  border-radius: 0.5rem;
+  transition: opacity 0.2s;
+}
+
+.task-item.completed {
+  opacity: 0.5;
+}
+
+/* Break Timer */
+.break-reminder {
+  position: fixed;
+  top: 1rem;
+  right: 1rem;
+  padding: 1rem;
+  background-color: #EFF6FF;
+  border-radius: 0.5rem;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+  transform: translateX(0);
+  transition: transform 0.3s;
+}
+
+.break-reminder.hidden {
+  transform: translateX(100%);
+}
