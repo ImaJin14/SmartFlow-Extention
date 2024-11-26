@@ -1,7 +1,7 @@
+// Footer.jsx
 import React from 'react';
 
 const Footer = () => {
-  // Helper function to safely open links
   const handleLinkClick = (url) => {
     try {
       chrome.tabs.create({ url, active: true });
@@ -10,10 +10,6 @@ const Footer = () => {
     }
   };
 
-  // Get current year dynamically
-  const currentYear = new Date().getFullYear();
-
-  // Footer links configuration
   const footerLinks = [
     {
       id: 'help',
@@ -35,8 +31,7 @@ const Footer = () => {
   return (
     <footer className="border-t bg-white py-3 px-4 mt-auto">
       <div className="max-w-screen-xl mx-auto">
-        {/* Links Section */}
-        <div className="flex justify-center space-x-4 mb-2">
+        <div className="flex justify-center space-x-4">
           {footerLinks.map((link, index) => (
             <React.Fragment key={link.id}>
               <button
@@ -51,25 +46,6 @@ const Footer = () => {
               )}
             </React.Fragment>
           ))}
-        </div>
-
-        {/* Version & Copyright */}
-        <div className="text-center text-sm text-gray-600">
-          <div className="mb-1">
-            <span className="font-medium">SmartFlow</span>
-            {' '}
-            <span className="text-gray-400">v1.0.0</span>
-          </div>
-          <div>
-            © {currentYear} SmartFlow. All rights reserved.
-          </div>
-        </div>
-
-        {/* Extension Info - Optional */}
-        <div className="text-center text-xs text-gray-400 mt-1">
-          {chrome.runtime.getManifest().version && (
-            <span>Extension Version: {chrome.runtime.getManifest().version}</span>
-          )}
         </div>
       </div>
     </footer>

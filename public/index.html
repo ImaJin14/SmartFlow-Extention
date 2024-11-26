@@ -4,24 +4,20 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#3B82F6">
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1a1a1a">
     <meta name="description" content="SmartFlow - AI-powered tab management and productivity extension">
     
-    <link rel="icon" href="%PUBLIC_URL%/favicon.ico" />
-    <link rel="icon" type="image/png" sizes="32x32" href="%PUBLIC_URL%/favicon-32x32.png">
-    <link rel="icon" type="image/png" sizes="16x16" href="%PUBLIC_URL%/favicon-16x16.png">
+    <link rel="icon" href="./favicon.ico" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16x16.png">
     
-    <!-- Preload fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     
-    <!-- PWA manifest -->
-    <link rel="manifest" href="%PUBLIC_URL%/manifest.json">
-    
     <title>SmartFlow</title>
     
     <style>
-        /* Critical CSS */
         body {
             margin: 0;
             padding: 0;
@@ -29,6 +25,12 @@
                 'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
             -webkit-font-smoothing: antialiased;
             -moz-osx-font-smoothing: grayscale;
+            width: 400px;
+            height: 600px;
+            overflow: hidden;
+            background-color: #ffffff;
+            color: #000000;
+            transition: background-color 0.3s ease, color 0.3s ease;
         }
 
         /* Loading state styles */
@@ -41,7 +43,8 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            background: #fff;
+            background: #ffffff;
+            transition: background-color 0.3s ease;
         }
 
         #root:empty::after {
@@ -59,13 +62,15 @@
             100% { transform: rotate(360deg); }
         }
 
-        /* Extension popup dimensions */
-        @media screen and (display-mode: popup) {
-            body {
-                width: 400px;
-                height: 600px;
-                overflow: hidden;
-            }
+        /* Error boundary styles for both light and dark modes */
+        #error-boundary {
+            background: #ffffff;
+            color: #000000;
+        }
+
+        #error-boundary button {
+            background: #3B82F6;
+            color: white;
         }
 
         /* Dark mode support */
@@ -80,9 +85,41 @@
             }
 
             #root:empty::after {
-                border-color: #333;
+                border-color: #333333;
                 border-top-color: #3B82F6;
             }
+
+            #error-boundary {
+                background: #1a1a1a;
+                color: #e0e0e0;
+            }
+
+            button {
+                background: #3B82F6;
+                color: #ffffff;
+            }
+
+            /* Additional dark mode UI elements */
+            input, textarea, select {
+                background-color: #2d2d2d;
+                color: #e0e0e0;
+                border-color: #404040;
+            }
+
+            input::placeholder, textarea::placeholder {
+                color: #808080;
+            }
+        }
+
+        /* Ensure proper contrast in both modes */
+        button:hover {
+            opacity: 0.9;
+        }
+
+        /* Portal root styling */
+        #portal-root {
+            position: fixed;
+            z-index: 1000;
         }
     </style>
 </head>
@@ -90,58 +127,5 @@
     <noscript>You need to enable JavaScript to run SmartFlow.</noscript>
     <div id="root"></div>
     <div id="portal-root"></div>
-    
-    <!-- Error Boundary fallback -->
-    <script>
-        window.onerror = function(message, source, line, column, error) {
-            if (!document.getElementById('error-boundary')) {
-                const errorContainer = document.createElement('div');
-                errorContainer.id = 'error-boundary';
-                errorContainer.style.cssText = `
-                    position: fixed;
-                    top: 0;
-                    left: 0;
-                    right: 0;
-                    bottom: 0;
-                    padding: 20px;
-                    background: #fff;
-                    display: flex;
-                    flex-direction: column;
-                    align-items: center;
-                    justify-content: center;
-                    text-align: center;
-                `;
-                
-                errorContainer.innerHTML = `
-                    <h1 style="color: #ef4444; margin: 0 0 10px;">Oops! Something went wrong</h1>
-                    <p style="margin: 0 0 20px;">Please try reloading the extension</p>
-                    <button onclick="window.location.reload()" style="
-                        padding: 8px 16px;
-                        background: #3B82F6;
-                        color: white;
-                        border: none;
-                        border-radius: 4px;
-                        cursor: pointer;
-                    ">Reload SmartFlow</button>
-                `;
-                
-                document.body.appendChild(errorContainer);
-            }
-            
-            // Log error to extension's error reporting system
-            if (chrome.runtime) {
-                chrome.runtime.sendMessage({
-                    type: 'ERROR_LOG',
-                    payload: {
-                        message,
-                        source,
-                        line,
-                        column,
-                        stack: error?.stack
-                    }
-                });
-            }
-        };
-    </script>
 </body>
 </html>

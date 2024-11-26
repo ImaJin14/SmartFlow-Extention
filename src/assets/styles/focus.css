@@ -1,7 +1,6 @@
-/* Import Tailwind */
-@import '../../index.css';
+/* src/assets/styles/focus.css */
 
-/* Focus Mode Specific Styles */
+/* Focus Mode Container */
 .focus-mode-container {
   position: fixed;
   inset: 0;
@@ -15,6 +14,11 @@
   width: 200px;
   height: 200px;
   margin: 2rem auto;
+  transition: transform 0.3s ease;
+}
+
+.timer-container:hover {
+  transform: scale(1.05);
 }
 
 .timer-circle {
@@ -24,10 +28,17 @@
 
 .timer-progress {
   fill: none;
-  stroke: #3B82F6;
   stroke-width: 8;
   stroke-linecap: round;
-  transition: stroke-dashoffset 1s linear;
+  transition: stroke-dashoffset 1s linear, stroke 0.3s ease;
+}
+
+.timer-progress-focus {
+  stroke: #3B82F6;
+}
+
+.timer-progress-break {
+  stroke: #10B981;
 }
 
 .timer-background {
@@ -41,9 +52,20 @@
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
+  text-align: center;
+}
+
+.timer-time {
   font-size: 2rem;
   font-weight: 600;
   color: #1F2937;
+  line-height: 1;
+}
+
+.timer-label {
+  font-size: 0.875rem;
+  color: #6B7280;
+  margin-top: 0.25rem;
 }
 
 /* Controls */
@@ -56,60 +78,70 @@
   background-color: white;
   border-top: 1px solid #E5E7EB;
   box-shadow: 0 -4px 6px -1px rgba(0, 0, 0, 0.1);
+  transition: transform 0.3s ease;
 }
 
-/* Sound Player */
-.sound-player {
-  margin-top: 1rem;
-  padding: 1rem;
-  background-color: #F9FAFB;
+.focus-controls.hidden {
+  transform: translateY(100%);
+}
+
+.controls-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
+  gap: 0.5rem;
+}
+
+.control-button {
+  padding: 0.5rem;
   border-radius: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-align: center;
+  transition: all 0.2s ease;
 }
 
-.volume-control {
-  width: 100%;
-  height: 4px;
-  background-color: #E5E7EB;
-  border-radius: 2px;
-  appearance: none;
+.button-pause {
+  background-color: #FCD34D;
+  color: #92400E;
 }
 
-.volume-control::-webkit-slider-thumb {
-  appearance: none;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
+.button-pause:hover {
+  background-color: #FBBF24;
+}
+
+.button-resume {
+  background-color: #34D399;
+  color: #065F46;
+}
+
+.button-resume:hover {
+  background-color: #10B981;
+}
+
+.button-break {
+  background-color: #60A5FA;
+  color: #1E40AF;
+}
+
+.button-break:hover {
   background-color: #3B82F6;
-  cursor: pointer;
-  transition: transform 0.2s;
 }
 
-.volume-control::-webkit-slider-thumb:hover {
-  transform: scale(1.1);
+.button-cancel {
+  background-color: #F87171;
+  color: #991B1B;
 }
 
-/* Task List */
-.task-list {
-  max-width: 600px;
-  margin: 2rem auto;
-  padding: 0 1rem;
-}
-
-.task-item {
-  display: flex;
-  align-items: center;
-  padding: 0.75rem;
-  margin-bottom: 0.5rem;
-  background-color: #F9FAFB;
-  border-radius: 0.5rem;
-  transition: opacity 0.2s;
-}
-
-.task-item.completed {
-  opacity: 0.5;
+.button-cancel:hover {
+  background-color: #EF4444;
 }
 
 /* Break Timer */
+.break-timer {
+  background-color: #ECFDF5;
+  border: 1px solid #A7F3D0;
+}
+
 .break-reminder {
   position: fixed;
   top: 1rem;
@@ -119,9 +151,184 @@
   border-radius: 0.5rem;
   box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
   transform: translateX(0);
-  transition: transform 0.3s;
+  transition: transform 0.3s ease;
 }
 
 .break-reminder.hidden {
   transform: translateX(100%);
+}
+
+/* Flow State Indicator */
+.flow-indicator {
+  position: fixed;
+  top: 1rem;
+  left: 1rem;
+  padding: 0.75rem;
+  background-color: #F0FDF4;
+  border-radius: 0.5rem;
+  border: 1px solid #86EFAC;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  opacity: 0;
+  transform: translateY(-1rem);
+  transition: all 0.3s ease;
+}
+
+.flow-indicator.active {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.flow-icon {
+  width: 1.5rem;
+  height: 1.5rem;
+  color: #059669;
+}
+
+/* Progress Bar */
+.progress-container {
+  width: 100%;
+  height: 4px;
+  background-color: #E5E7EB;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.progress-bar {
+  height: 100%;
+  background-color: #3B82F6;
+  transition: width 0.3s linear;
+}
+
+.progress-bar.break {
+  background-color: #10B981;
+}
+
+/* Session Summary */
+.session-summary {
+  background-color: #F9FAFB;
+  border-radius: 0.5rem;
+  padding: 1rem;
+  margin-top: 1rem;
+}
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1rem;
+}
+
+.summary-item {
+  text-align: center;
+}
+
+.summary-label {
+  font-size: 0.875rem;
+  color: #6B7280;
+}
+
+.summary-value {
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: #1F2937;
+}
+
+/* Animations */
+@keyframes pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
+.animate-pulse {
+  animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+@keyframes slide-in {
+  from {
+    transform: translateY(1rem);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.animate-slide-in {
+  animation: slide-in 0.3s ease-out forwards;
+}
+
+/* Dark Mode */
+@media (prefers-color-scheme: dark) {
+  .focus-mode-container {
+    background-color: #111827;
+  }
+
+  .timer-text {
+    color: #F9FAFB;
+  }
+
+  .timer-background {
+    stroke: #374151;
+  }
+
+  .focus-controls {
+    background-color: #1F2937;
+    border-top-color: #374151;
+  }
+
+  .break-reminder {
+    background-color: #1F2937;
+  }
+
+  .flow-indicator {
+    background-color: #064E3B;
+    border-color: #059669;
+  }
+
+  .session-summary {
+    background-color: #1F2937;
+  }
+
+  .summary-value {
+    color: #F9FAFB;
+  }
+}
+
+/* Responsive Adjustments */
+@media (min-width: 640px) {
+  .timer-container {
+    width: 240px;
+    height: 240px;
+  }
+
+  .timer-time {
+    font-size: 2.5rem;
+  }
+}
+
+@media (min-width: 768px) {
+  .controls-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+/* Print Styles */
+@media print {
+  .focus-controls {
+    display: none;
+  }
+
+  .break-reminder {
+    display: none;
+  }
+
+  .flow-indicator {
+    display: none;
+  }
 }
