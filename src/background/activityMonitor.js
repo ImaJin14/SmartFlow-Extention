@@ -9,6 +9,7 @@ class ActivityMonitor {
     this.IDLE_THRESHOLD = 5 * 60 * 1000; // 5 minutes
     this.CHECK_INTERVAL = 1000; // 1 second
     this.METRICS_BUFFER_SIZE = 100;
+    this.ACTIVE_TAB_THRESHOLD = 1000; // 1 second minimum for tab to be considered "visited"
 
     this.metrics = {
       activeTime: 0,
@@ -18,19 +19,28 @@ class ActivityMonitor {
       mouseDistance: 0,
       clicks: 0,
       tabSwitches: 0,
+      tabsOpened: 0,
       focusedWindows: new Set(),
       activeTabHistory: [],
-      activityBuffer: []
+      activityBuffer: [],
+      visitedSites: []
     };
 
     this.isMonitoring = false;
     this.checkInterval = null;
     this.lastUpdate = Date.now();
+    this.currentActiveTab = null;
+    this.tabActivationTime = null;
   }
 
-  initialize() {
-    this.setupEventListeners();
-    this.startMonitoring();
+  async initialize() {
+    try {
+      this.setupEventListeners();
+      this.startMonitoring();
+      console.log('Activity Monitor initialized');
+    } catch (error) {
+      console.error('Error initializing Activity Monitor:', error);
+    }
   }
 
   setupEventListeners() {
@@ -38,6 +48,7 @@ class ActivityMonitor {
     chrome.tabs.onActivated.addListener(this.handleTabActivated.bind(this));
     chrome.tabs.onUpdated.addListener(this.handleTabUpdated.bind(this));
     chrome.tabs.onRemoved.addListener(this.handleTabRemoved.bind(this));
+    chrome.tabs.onCreated.addListener(this.handleTabCreated.bind(this));
 
     // Window events
     chrome.windows.onFocusChanged.addListener(this.handleWindowFocus.bind(this));
@@ -81,7 +92,7 @@ class ActivityMonitor {
     try {
       const tabs = await chrome.tabs.query({});
       for (const tab of tabs) {
-        this.injectTrackerIntoTab(tab);
+        await this.injectTrackerIntoTab(tab);
       }
     } catch (error) {
       console.error('Error injecting activity trackers:', error);
@@ -97,7 +108,7 @@ class ActivityMonitor {
         files: ['contentScripts/activityTracker.js']
       });
     } catch (error) {
-      console.error('Error injecting tracker into tab:', error);
+      console.warn('Error injecting tracker into tab:', tab.id, error);
     }
   }
 
@@ -132,15 +143,28 @@ class ActivityMonitor {
   }
 
   async handleTabActivated(activeInfo) {
-    this.metrics.tabSwitches++;
-    this.metrics.lastActive = Date.now();
-
     try {
+      const now = Date.now();
+      
+      // Record previous tab duration if exists
+      if (this.currentActiveTab && this.tabActivationTime) {
+        const duration = now - this.tabActivationTime;
+        if (duration >= this.ACTIVE_TAB_THRESHOLD) {
+          const tab = await chrome.tabs.get(this.currentActiveTab);
+          this.recordVisitedSite(tab.url, duration);
+        }
+      }
+
+      this.metrics.tabSwitches++;
+      this.metrics.lastActive = now;
+      this.currentActiveTab = activeInfo.tabId;
+      this.tabActivationTime = now;
+
       const tab = await chrome.tabs.get(activeInfo.tabId);
       this.metrics.activeTabHistory.push({
         tabId: tab.id,
         url: tab.url,
-        timestamp: Date.now()
+        timestamp: now
       });
 
       // Limit history size
@@ -154,6 +178,10 @@ class ActivityMonitor {
     }
   }
 
+  handleTabCreated(tab) {
+    this.metrics.tabsOpened++;
+  }
+
   async handleTabUpdated(tabId, changeInfo, tab) {
     if (changeInfo.status === 'complete') {
       await this.injectTrackerIntoTab(tab);
@@ -161,10 +189,29 @@ class ActivityMonitor {
   }
 
   handleTabRemoved(tabId) {
-    // Clean up any stored metrics for the removed tab
+    // Clean up metrics for removed tab
     this.metrics.activeTabHistory = this.metrics.activeTabHistory.filter(
       history => history.tabId !== tabId
     );
+
+    if (this.currentActiveTab === tabId) {
+      this.currentActiveTab = null;
+      this.tabActivationTime = null;
+    }
+  }
+
+  recordVisitedSite(url, duration) {
+    try {
+      if (!url || url.startsWith('chrome://')) return;
+
+      this.metrics.visitedSites.push({
+        url,
+        duration,
+        timestamp: Date.now()
+      });
+    } catch (error) {
+      console.error('Error recording visited site:', error);
+    }
   }
 
   handleWindowFocus(windowId) {
@@ -186,12 +233,26 @@ class ActivityMonitor {
     const now = Date.now();
     const timeSinceLastActive = now - this.metrics.lastActive;
 
-    if (state === 'active') {
-      if (timeSinceLastActive > this.IDLE_THRESHOLD) {
-        this.metrics.idleTime += timeSinceLastActive;
-        await this.trackIdlePeriod(timeSinceLastActive);
+    try {
+      if (state === 'active') {
+        if (timeSinceLastActive > this.IDLE_THRESHOLD) {
+          this.metrics.idleTime += timeSinceLastActive;
+          await this.trackIdlePeriod(timeSinceLastActive);
+        }
+        this.metrics.lastActive = now;
       }
-      this.metrics.lastActive = now;
+
+      // Update focus session if active
+      const session = await focusService.getCurrentSession();
+      if (session) {
+        if (state === 'active' && session.paused) {
+          await focusService.resumeSession();
+        } else if (state !== 'active' && !session.paused) {
+          await focusService.pauseSession();
+        }
+      }
+    } catch (error) {
+      console.error('Error handling idle state:', error);
     }
   }
 
@@ -199,36 +260,44 @@ class ActivityMonitor {
     const now = Date.now();
     const timeSinceLastUpdate = now - this.lastUpdate;
 
-    if (timeSinceLastUpdate >= 60000) { // 1 minute
-      await this.saveMetrics();
-      this.lastUpdate = now;
-    }
+    try {
+      if (timeSinceLastUpdate >= 60000) { // 1 minute
+        await this.saveMetrics();
+        this.lastUpdate = now;
+      }
 
-    // Check for long idle periods
-    const timeSinceLastActive = now - this.metrics.lastActive;
-    if (timeSinceLastActive > this.IDLE_THRESHOLD) {
-      this.handleLongIdle(timeSinceLastActive);
+      // Check for long idle periods
+      const timeSinceLastActive = now - this.metrics.lastActive;
+      if (timeSinceLastActive > this.IDLE_THRESHOLD) {
+        await this.handleLongIdle(timeSinceLastActive);
+      }
+    } catch (error) {
+      console.error('Error checking activity:', error);
     }
   }
 
   async handleLongIdle(duration) {
-    // Update idle time
-    this.metrics.idleTime += duration;
+    try {
+      // Update idle time
+      this.metrics.idleTime += duration;
 
-    // If in focus mode, handle interruption
-    const activeSession = await focusService.getCurrentSession();
-    if (activeSession) {
-      await focusService.recordInterruption('idle', {
-        duration,
-        timestamp: Date.now()
-      });
+      // Handle focus session if active
+      const session = await focusService.getCurrentSession();
+      if (session) {
+        await focusService.recordInterruption('idle', {
+          duration,
+          timestamp: Date.now()
+        });
+      }
+    } catch (error) {
+      console.error('Error handling long idle:', error);
     }
   }
 
   async saveMetrics() {
     try {
       const metrics = this.prepareMetricsForSave();
-      await analyticsService.trackActivityMetrics(metrics);
+      await analyticsService.trackBrowserActivity(metrics);
       this.resetBufferedMetrics();
     } catch (error) {
       console.error('Error saving activity metrics:', error);
@@ -244,8 +313,10 @@ class ActivityMonitor {
       mouseDistance: this.metrics.mouseDistance,
       clicks: this.metrics.clicks,
       tabSwitches: this.metrics.tabSwitches,
+      tabsOpened: this.metrics.tabsOpened,
       activeWindows: this.metrics.focusedWindows.size,
       activityBuffer: this.metrics.activityBuffer,
+      visitedSites: this.metrics.visitedSites,
       tabHistory: this.metrics.activeTabHistory
     };
   }
@@ -255,22 +326,32 @@ class ActivityMonitor {
     this.metrics.mouseDistance = 0;
     this.metrics.clicks = 0;
     this.metrics.tabSwitches = 0;
+    this.metrics.tabsOpened = 0;
     this.metrics.activityBuffer = [];
+    this.metrics.visitedSites = [];
   }
 
   async trackTabSwitch(tab) {
-    await analyticsService.trackEvent('tab_switch', {
-      tabId: tab.id,
-      url: tab.url,
-      timestamp: Date.now()
-    });
+    try {
+      await analyticsService.trackEvent('tab_switch', {
+        tabId: tab.id,
+        url: tab.url,
+        timestamp: Date.now()
+      });
+    } catch (error) {
+      console.error('Error tracking tab switch:', error);
+    }
   }
 
   async trackIdlePeriod(duration) {
-    await analyticsService.trackEvent('idle_period', {
-      duration,
-      timestamp: Date.now()
-    });
+    try {
+      await analyticsService.trackEvent('idle_period', {
+        duration,
+        timestamp: Date.now()
+      });
+    } catch (error) {
+      console.error('Error tracking idle period:', error);
+    }
   }
 
   getActivitySummary() {
@@ -283,11 +364,18 @@ class ActivityMonitor {
         keystrokes: this.metrics.keystrokes,
         mouseDistance: this.metrics.mouseDistance,
         clicks: this.metrics.clicks,
-        tabSwitches: this.metrics.tabSwitches
+        tabSwitches: this.metrics.tabSwitches,
+        tabsOpened: this.metrics.tabsOpened
       },
       windows: this.metrics.focusedWindows.size,
-      recentActivity: this.metrics.activityBuffer.slice(-10)
+      recentActivity: this.metrics.activityBuffer.slice(-10),
+      visitedSites: this.metrics.visitedSites
     };
+  }
+
+  cleanup() {
+    this.stopMonitoring();
+    this.resetBufferedMetrics();
   }
 }
 

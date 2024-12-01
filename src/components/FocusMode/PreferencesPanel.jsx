@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect } from 'react';
 import { focusService } from '../../services/focusService';
-import { workspaceService } from '../../services/workspaceService';
 
 const PreferencesPanel = ({ onSettingsChange }) => {
   const [settings, setSettings] = useState(null);
@@ -10,7 +9,6 @@ const PreferencesPanel = ({ onSettingsChange }) => {
   const [saving, setSaving] = useState(false);
   const [newDomain, setNewDomain] = useState('');
   const [status, setStatus] = useState('');
-  const [workspaces, setWorkspaces] = useState([]);
 
   useEffect(() => {
     loadSettings();
@@ -18,12 +16,11 @@ const PreferencesPanel = ({ onSettingsChange }) => {
 
   const loadSettings = async () => {
     try {
-      const [focusSettings, savedWorkspaces] = await Promise.all([
-        focusService.getSettings(),
-        workspaceService.getAllWorkspaces()
-      ]);
-      setSettings(focusSettings);
-      setWorkspaces(savedWorkspaces);
+      console.log('Loading settings...');
+      setLoading(true);
+      const userSettings = await focusService.getSettings();
+      console.log('Loaded settings:', userSettings);
+      setSettings(userSettings);
     } catch (error) {
       console.error('Error loading settings:', error);
       setStatus('Error loading settings');
@@ -32,19 +29,29 @@ const PreferencesPanel = ({ onSettingsChange }) => {
     }
   };
 
-  const handleSettingChange = async (key, value) => {
+  const handleSettingChange = async (section, key, value) => {
+    console.log('Updating setting:', { section, key, value });
     setSaving(true);
     try {
-      const updatedSettings = {
-        ...settings,
-        [key]: value
-      };
-      
+      const updatedSettings = section 
+        ? {
+            ...settings,
+            [section]: {
+              ...settings[section],
+              [key]: value
+            }
+          }
+        : {
+            ...settings,
+            [key]: value
+          };
+
+      console.log('New settings:', updatedSettings);
       await focusService.updateSettings(updatedSettings);
       setSettings(updatedSettings);
       onSettingsChange?.(updatedSettings);
       
-      setStatus('Settings saved');
+      setStatus('Settings saved!');
       setTimeout(() => setStatus(''), 2000);
     } catch (error) {
       console.error('Error saving setting:', error);
@@ -54,18 +61,19 @@ const PreferencesPanel = ({ onSettingsChange }) => {
     }
   };
 
-  const handleAddDomain = async () => {
-    if (!newDomain.trim()) return;
+  const handleAllowedDomainAdd = async (domain) => {
+    console.log('Adding domain:', domain);
+    if (!domain || !settings?.focusModeSettings?.allowedDomains) return;
 
     try {
-      const domain = newDomain.toLowerCase().trim();
-      if (settings.allowedDomains.includes(domain)) {
+      const validDomain = domain.toLowerCase().trim();
+      if (settings.focusModeSettings.allowedDomains.includes(validDomain)) {
         setStatus('Domain already exists');
         return;
       }
 
-      const updatedDomains = [...settings.allowedDomains, domain];
-      await handleSettingChange('allowedDomains', updatedDomains);
+      const updatedDomains = [...settings.focusModeSettings.allowedDomains, validDomain];
+      await handleSettingChange('focusModeSettings', 'allowedDomains', updatedDomains);
       setNewDomain('');
     } catch (error) {
       console.error('Error adding domain:', error);
@@ -73,20 +81,47 @@ const PreferencesPanel = ({ onSettingsChange }) => {
     }
   };
 
-  const handleRemoveDomain = async (domain) => {
+  const handleAllowedDomainRemove = async (domain) => {
+    console.log('Removing domain:', domain);
+    if (!settings?.focusModeSettings?.allowedDomains) return;
+
     try {
-      const updatedDomains = settings.allowedDomains.filter(d => d !== domain);
-      await handleSettingChange('allowedDomains', updatedDomains);
+      const updatedDomains = settings.focusModeSettings.allowedDomains.filter(d => d !== domain);
+      await handleSettingChange('focusModeSettings', 'allowedDomains', updatedDomains);
     } catch (error) {
       console.error('Error removing domain:', error);
       setStatus('Error removing domain');
     }
   };
 
+  const resetSettings = async () => {
+    console.log('Resetting settings...');
+    if (window.confirm('Are you sure you want to reset all settings?')) {
+      try {
+        const defaultSettings = focusService.DEFAULT_SETTINGS;
+        await focusService.updateSettings(defaultSettings);
+        setSettings(defaultSettings);
+        setStatus('Settings reset to default!');
+        setTimeout(() => setStatus(''), 2000);
+      } catch (error) {
+        console.error('Error resetting settings:', error);
+        setStatus('Error resetting settings');
+      }
+    }
+  };
+
   if (loading) {
     return (
-      <div className="flex justify-center items-center h-full">
+      <div className="flex justify-center items-center h-64">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
+      </div>
+    );
+  }
+
+  if (!settings) {
+    return (
+      <div className="p-4 bg-red-100 text-red-700 rounded-lg">
+        Failed to load settings. Please try again.
       </div>
     );
   }
@@ -96,165 +131,149 @@ const PreferencesPanel = ({ onSettingsChange }) => {
       {status && (
         <div className={`p-3 rounded-lg ${
           status.includes('Error') 
-            ? 'bg-red-50 text-red-800' 
-            : 'bg-green-50 text-green-800'
+            ? 'bg-red-100 text-red-700' 
+            : 'bg-green-100 text-green-700'
         }`}>
           {status}
         </div>
       )}
 
-      {/* General Settings */}
-      <section className="space-y-4">
-        <h3 className="text-lg font-medium">General Settings</h3>
-        
-        <div className="space-y-2">
-          <label className="flex items-center justify-between">
+      {/* Focus Mode Settings */}
+      <section>
+        <h2 className="text-lg font-medium mb-4">Focus Mode Settings</h2>
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
             <span>Auto-close distracting tabs</span>
-            <input
-              type="checkbox"
-              checked={settings.autoCloseDistracting}
-              onChange={(e) => handleSettingChange('autoCloseDistracting', e.target.checked)}
-              className="rounded text-blue-500 focus:ring-blue-500"
-              disabled={saving}
-            />
-          </label>
+            <label className="switch">
+              <input
+                type="checkbox"
+                checked={settings.focusModeSettings?.autoCloseDistracting}
+                onChange={(e) => handleSettingChange('focusModeSettings', 'autoCloseDistracting', e.target.checked)}
+                disabled={saving}
+              />
+              <span className="slider round"></span>
+            </label>
+          </div>
 
-          <label className="flex items-center justify-between">
-            <span>Break reminders</span>
-            <input
-              type="checkbox"
-              checked={settings.breakReminders}
-              onChange={(e) => handleSettingChange('breakReminders', e.target.checked)}
-              className="rounded text-blue-500 focus:ring-blue-500"
-              disabled={saving}
-            />
-          </label>
-
-          <label className="flex items-center justify-between">
-            <span>Auto-start breaks</span>
-            <input
-              type="checkbox"
-              checked={settings.autoStartBreaks}
-              onChange={(e) => handleSettingChange('autoStartBreaks', e.target.checked)}
-              className="rounded text-blue-500 focus:ring-blue-500"
-              disabled={saving}
-            />
-          </label>
-        </div>
-      </section>
-
-      {/* Duration Settings */}
-      <section className="space-y-4">
-        <h3 className="text-lg font-medium">Duration Settings</h3>
-        
-        <div className="space-y-2">
-          <label className="block">
-            <span className="block text-sm font-medium text-gray-700">Default session duration</span>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">
+              Default Focus Duration
+            </label>
             <select
-              value={settings.defaultDuration}
-              onChange={(e) => handleSettingChange('defaultDuration', Number(e.target.value))}
-              className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
+              value={settings.focusModeSettings?.defaultDuration}
+              onChange={(e) => handleSettingChange('focusModeSettings', 'defaultDuration', Number(e.target.value))}
+              className="block w-full mt-1 rounded-md border-gray-300 shadow-sm"
               disabled={saving}
             >
               <option value={25}>25 minutes (Pomodoro)</option>
               <option value={45}>45 minutes</option>
-              <option value={60}>1 hour</option>
-              <option value={90}>1.5 hours</option>
+              <option value={60}>60 minutes</option>
+              <option value={90}>90 minutes</option>
             </select>
-          </label>
+          </div>
 
-          <label className="block">
-            <span className="block text-sm font-medium text-gray-700">Break duration</span>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">
+              Break Duration
+            </label>
             <select
-              value={settings.breakDuration}
-              onChange={(e) => handleSettingChange('breakDuration', Number(e.target.value))}
-              className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
+              value={settings.focusModeSettings?.breakDuration}
+              onChange={(e) => handleSettingChange('focusModeSettings', 'breakDuration', Number(e.target.value))}
+              className="block w-full mt-1 rounded-md border-gray-300 shadow-sm"
               disabled={saving}
             >
               <option value={5}>5 minutes</option>
               <option value={10}>10 minutes</option>
               <option value={15}>15 minutes</option>
-              <option value={20}>20 minutes</option>
             </select>
-          </label>
-        </div>
-      </section>
-
-      {/* Allowed Domains */}
-      <section className="space-y-4">
-        <h3 className="text-lg font-medium">Allowed Domains</h3>
-        
-        <div className="space-y-2">
-          <div className="flex gap-2">
-            <input
-              type="text"
-              value={newDomain}
-              onChange={(e) => setNewDomain(e.target.value)}
-              placeholder="Enter domain (e.g., github.com)"
-              className="flex-1 rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-              disabled={saving}
-            />
-            <button
-              onClick={handleAddDomain}
-              disabled={saving || !newDomain.trim()}
-              className={`px-4 py-2 rounded-md text-white ${
-                saving || !newDomain.trim()
-                  ? 'bg-gray-400 cursor-not-allowed'
-                  : 'bg-blue-500 hover:bg-blue-600'
-              }`}
-            >
-              Add
-            </button>
           </div>
 
-          <div className="space-y-2 max-h-40 overflow-y-auto">
-            {settings.allowedDomains.map(domain => (
-              <div
-                key={domain}
-                className="flex items-center justify-between p-2 bg-gray-50 rounded-md"
-              >
-                <span>{domain}</span>
-                <button
-                  onClick={() => handleRemoveDomain(domain)}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">
+              Allowed Domains
+            </label>
+            <div className="space-y-2">
+              {settings.focusModeSettings?.allowedDomains?.map(domain => (
+                <div key={domain} className="flex items-center justify-between bg-gray-50 p-2 rounded">
+                  <span>{domain}</span>
+                  <button
+                    onClick={() => handleAllowedDomainRemove(domain)}
+                    className="text-red-500 hover:text-red-700"
+                    disabled={saving}
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={newDomain}
+                  onChange={(e) => setNewDomain(e.target.value)}
+                  placeholder="Add domain (e.g., docs.google.com)"
+                  className="flex-1 rounded-md border-gray-300 shadow-sm"
                   disabled={saving}
-                  className="text-red-500 hover:text-red-600"
+                  onKeyPress={(e) => {
+                    if (e.key === 'Enter') {
+                      handleAllowedDomainAdd(e.target.value);
+                      e.target.value = '';
+                    }
+                  }}
+                />
+                <button
+                  onClick={() => {
+                    handleAllowedDomainAdd(newDomain);
+                    setNewDomain('');
+                  }}
+                  disabled={saving || !newDomain.trim()}
+                  className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
                 >
-                  Remove
+                  Add
                 </button>
               </div>
-            ))}
+            </div>
           </div>
         </div>
       </section>
 
-      {/* Theme Settings */}
-      <section className="space-y-4">
-        <h3 className="text-lg font-medium">Theme</h3>
-        
-        <div>
-          <select
-            value={settings.theme}
-            onChange={(e) => handleSettingChange('theme', e.target.value)}
-            className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-            disabled={saving}
-          >
-            <option value="minimal">Minimal</option>
-            <option value="focused">Focused</option>
-            <option value="zen">Zen</option>
-          </select>
+      {/* Break Settings */}
+      <section>
+        <h2 className="text-lg font-medium mb-4">Break Settings</h2>
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <span>Break Reminders</span>
+            <label className="switch">
+              <input
+                type="checkbox"
+                checked={settings.focusModeSettings?.breakReminders}
+                onChange={(e) => handleSettingChange('focusModeSettings', 'breakReminders', e.target.checked)}
+                disabled={saving}
+              />
+              <span className="slider round"></span>
+            </label>
+          </div>
+
+          <div className="flex items-center justify-between">
+            <span>Auto-start Breaks</span>
+            <label className="switch">
+              <input
+                type="checkbox"
+                checked={settings.focusModeSettings?.autoStartBreaks}
+                onChange={(e) => handleSettingChange('focusModeSettings', 'autoStartBreaks', e.target.checked)}
+                disabled={saving}
+              />
+              <span className="slider round"></span>
+            </label>
+          </div>
         </div>
       </section>
 
       {/* Reset Settings */}
       <section className="pt-4 border-t">
         <button
-          onClick={() => {
-            if (window.confirm('Reset all settings to default?')) {
-              handleSettingChange('', focusService.DEFAULT_SETTINGS);
-            }
-          }}
+          onClick={resetSettings}
           disabled={saving}
-          className="text-red-500 hover:text-red-600"
+          className="text-red-500 hover:text-red-700"
         >
           Reset to Default Settings
         </button>

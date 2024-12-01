@@ -10,81 +10,251 @@ class FocusManager {
     this.timer = null;
     this.lastCheck = Date.now();
     this.CHECK_INTERVAL = 1000; // 1 second
+    
     this.NOTIFICATION_TYPES = {
-      BREAK: 'break',
-      WARNING: 'warning',
-      COMPLETION: 'completion'
+      BREAK: 'break_notification',
+      WARNING: 'warning_notification',
+      COMPLETION: 'completion_notification',
+      FLOW: 'flow_notification'
     };
+
+    this.initialized = false;
   }
 
   async initialize() {
-    // Check for existing session
-    const session = await focusService.getCurrentSession();
-    if (session) {
-      this.activeSession = session;
-      this.startMonitoring();
-    }
+    if (this.initialized) return;
 
-    // Set up event listeners
-    this.setupEventListeners();
+    try {
+      // Check for existing session
+      const session = await focusService.getCurrentSession();
+      if (session) {
+        this.activeSession = session;
+        this.startMonitoring();
+      }
+
+      // Set up event listeners
+      this.setupEventListeners();
+
+      this.initialized = true;
+      console.log('Focus Manager initialized');
+    } catch (error) {
+      console.error('Error initializing Focus Manager:', error);
+    }
   }
 
   setupEventListeners() {
-    // Tab event listeners
+    // Tab management
     chrome.tabs.onCreated.addListener(this.handleNewTab.bind(this));
     chrome.tabs.onUpdated.addListener(this.handleTabUpdate.bind(this));
+    chrome.tabs.onActivated.addListener(this.handleTabActivate.bind(this));
     chrome.tabs.onRemoved.addListener(this.handleTabRemove.bind(this));
 
-    // Window event listeners
+    // Window management
     chrome.windows.onFocusChanged.addListener(this.handleWindowFocus.bind(this));
 
-    // Idle state listener
+    // Idle state
     chrome.idle.onStateChanged.addListener(this.handleIdleState.bind(this));
+
+    // Notifications
+    chrome.notifications.onButtonClicked.addListener(
+      this.handleNotificationAction.bind(this)
+    );
   }
 
-  async startSession(duration) {
+  async handleNewTab(tab) {
+    if (!this.activeSession) return;
+
     try {
-      // Create new session
-      const session = await focusService.startSession(duration);
-      this.activeSession = session;
+      const isProductive = await focusService.isProductiveTab(tab);
+      const settings = await focusService.getSettings();
 
-      // Start monitoring
-      this.startMonitoring();
-
-      // Track analytics
-      await analyticsService.trackSessionStart(session);
-
-      // Create workspace snapshot
-      const workspace = await workspaceService.captureCurrentWorkspace();
-      this.activeSession.workspace = workspace.id;
-
-      return session;
+      if (!isProductive && settings.focusModeSettings.autoCloseDistracting) {
+        await this.handleDistractingTab(tab);
+      }
     } catch (error) {
-      console.error('Error starting focus session:', error);
-      throw error;
+      console.error('Error handling new tab:', error);
     }
   }
 
-  async endSession(completed = true) {
+  async handleTabUpdate(tabId, changeInfo, tab) {
+    if (!this.activeSession || !changeInfo.url) return;
+
     try {
-      if (!this.activeSession) return;
+      const isProductive = await focusService.isProductiveTab(tab);
+      const settings = await focusService.getSettings();
 
-      // Stop monitoring
-      this.stopMonitoring();
-
-      // End session and get stats
-      const sessionStats = await focusService.endSession(completed);
-
-      // Track analytics
-      await analyticsService.trackSessionEnd(sessionStats);
-
-      // Clear active session
-      this.activeSession = null;
-
-      return sessionStats;
+      if (!isProductive && settings.focusModeSettings.autoCloseDistracting) {
+        await this.handleDistractingTab(tab);
+      }
     } catch (error) {
-      console.error('Error ending focus session:', error);
-      throw error;
+      console.error('Error handling tab update:', error);
+    }
+  }
+
+  async handleTabActivate({ tabId }) {
+    if (!this.activeSession) return;
+
+    try {
+      const tab = await chrome.tabs.get(tabId);
+      const isProductive = await focusService.isProductiveTab(tab);
+
+      if (!isProductive) {
+        await analyticsService.trackEvent('distracting_tab_activated', {
+          url: tab.url,
+          timestamp: Date.now()
+        });
+      }
+    } catch (error) {
+      console.error('Error handling tab activation:', error);
+    }
+  }
+
+  handleTabRemove(tabId) {
+    if (!this.activeSession) return;
+
+    try {
+      analyticsService.trackEvent('tab_closed', {
+        tabId,
+        timestamp: Date.now()
+      });
+    } catch (error) {
+      console.error('Error handling tab removal:', error);
+    }
+  }
+
+  async handleWindowFocus(windowId) {
+    if (!this.activeSession || windowId === chrome.windows.WINDOW_ID_NONE) return;
+
+    try {
+      const tabs = await chrome.tabs.query({ windowId });
+      for (const tab of tabs) {
+        const isProductive = await focusService.isProductiveTab(tab);
+        if (!isProductive) {
+          await this.handleDistractingTab(tab);
+        }
+      }
+    } catch (error) {
+      console.error('Error handling window focus:', error);
+    }
+  }
+
+  async handleIdleState(state) {
+    if (!this.activeSession) return;
+
+    try {
+      switch (state) {
+        case 'idle':
+          await this.handleUserIdle();
+          break;
+        case 'locked':
+          await this.handleSystemLocked();
+          break;
+        case 'active':
+          await this.handleUserActive();
+          break;
+      }
+    } catch (error) {
+      console.error('Error handling idle state:', error);
+    }
+  }
+
+  async handleDistractingTab(tab) {
+    try {
+      const settings = await focusService.getSettings();
+
+      if (settings.focusModeSettings.autoCloseDistracting) {
+        // Show warning notification
+        chrome.notifications.create(this.NOTIFICATION_TYPES.WARNING, {
+          type: 'basic',
+          iconUrl: '/assets/images/focus/focus_icon.svg',
+          title: 'Distracting Tab Detected',
+          message: 'This tab will be closed to maintain focus.',
+          buttons: [{ title: 'Keep Open' }, { title: 'Close Tab' }],
+          requireInteraction: true
+        });
+
+        // Track event
+        await analyticsService.trackEvent('distracting_tab_detected', {
+          url: tab.url,
+          timestamp: Date.now()
+        });
+      }
+    } catch (error) {
+      console.error('Error handling distracting tab:', error);
+    }
+  }
+
+  async handleUserIdle() {
+    try {
+      if (this.activeSession) {
+        await focusService.pauseSession();
+        await analyticsService.trackEvent('session_auto_paused', {
+          reason: 'idle',
+          timestamp: Date.now()
+        });
+      }
+    } catch (error) {
+      console.error('Error handling user idle:', error);
+    }
+  }
+
+  async handleSystemLocked() {
+    try {
+      if (this.activeSession) {
+        await focusService.pauseSession();
+        await analyticsService.trackEvent('session_auto_paused', {
+          reason: 'system_locked',
+          timestamp: Date.now()
+        });
+      }
+    } catch (error) {
+      console.error('Error handling system lock:', error);
+    }
+  }
+
+  async handleUserActive() {
+    try {
+      if (this.activeSession?.paused) {
+        await focusService.resumeSession();
+        await analyticsService.trackEvent('session_resumed', {
+          timestamp: Date.now()
+        });
+      }
+    } catch (error) {
+      console.error('Error handling user active:', error);
+    }
+  }
+
+  async handleNotificationAction(notificationId, buttonIndex) {
+    try {
+      const [type] = notificationId.split('_');
+
+      switch (type) {
+        case this.NOTIFICATION_TYPES.WARNING:
+          await this.handleWarningAction(buttonIndex);
+          break;
+        case this.NOTIFICATION_TYPES.BREAK:
+          await this.handleBreakAction(buttonIndex);
+          break;
+        default:
+          console.warn('Unknown notification type:', type);
+      }
+    } catch (error) {
+      console.error('Error handling notification action:', error);
+    }
+  }
+
+  async handleWarningAction(buttonIndex) {
+    // buttonIndex: 0 = Keep Open, 1 = Close Tab
+    if (buttonIndex === 1) {
+      try {
+        const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+        if (tabs[0]) {
+          await chrome.tabs.remove(tabs[0].id);
+        }
+      } catch (error) {
+        console.error('Error closing tab:', error);
+      }
     }
   }
 
@@ -106,167 +276,88 @@ class FocusManager {
   async checkFocusState() {
     if (!this.activeSession) return;
 
-    const now = Date.now();
-    const sessionDuration = now - this.activeSession.startTime;
-    const settings = await focusService.getSettings();
+    try {
+      const now = Date.now();
+      const sessionDuration = now - this.activeSession.startTime;
+      const settings = await focusService.getSettings();
 
-    // Check for session completion
-    if (sessionDuration >= this.activeSession.duration * 60 * 1000) {
-      await this.handleSessionComplete();
-      return;
-    }
-
-    // Check for break time
-    if (settings.breakReminders) {
-      const timeSinceLastBreak = now - (this.activeSession.lastBreak || 0);
-      if (timeSinceLastBreak >= settings.breakDuration * 60 * 1000) {
-        await this.handleBreakTime();
+      // Check for session completion
+      if (sessionDuration >= this.activeSession.duration * 60 * 1000) {
+        await this.handleSessionComplete();
+        return;
       }
-    }
 
-    // Check tabs
-    await this.checkTabs();
+      // Check for break time
+      if (settings.focusModeSettings.breakReminders) {
+        const timeSinceLastBreak = 
+          now - (this.activeSession.lastBreak || this.activeSession.startTime);
+        
+        if (timeSinceLastBreak >= settings.focusModeSettings.breakDuration * 60 * 1000) {
+          await this.suggestBreak();
+        }
+      }
+
+      // Update last check time
+      this.lastCheck = now;
+    } catch (error) {
+      console.error('Error checking focus state:', error);
+    }
   }
 
   async handleSessionComplete() {
-    await this.showNotification(
-      this.NOTIFICATION_TYPES.COMPLETION,
-      'Focus Session Complete',
-      'Great job! You\'ve completed your focus session.'
-    );
-
-    await this.endSession(true);
-  }
-
-  async handleBreakTime() {
-    if (!this.activeSession) return;
-
-    await this.showNotification(
-      this.NOTIFICATION_TYPES.BREAK,
-      'Time for a Break',
-      'Take a short break to stay productive!'
-    );
-
-    this.activeSession.lastBreak = Date.now();
-    await focusService.updateSession(this.activeSession);
-  }
-
-  async handleNewTab(tab) {
-    if (!this.activeSession) return;
-
-    const settings = await focusService.getSettings();
-    if (!this.isProductiveTab(tab) && settings.autoCloseDistracting) {
-      await this.handleDistractingTab(tab);
-    }
-  }
-
-  async handleTabUpdate(tabId, changeInfo, tab) {
-    if (!this.activeSession || !changeInfo.url) return;
-
-    const settings = await focusService.getSettings();
-    if (!this.isProductiveTab(tab) && settings.autoCloseDistracting) {
-      await this.handleDistractingTab(tab);
-    }
-  }
-
-  async handleTabRemove(tabId) {
-    if (!this.activeSession) return;
-
-    // Update workspace if needed
-    if (this.activeSession.workspace) {
-      await workspaceService.updateWorkspaceTabState(
-        this.activeSession.workspace,
-        tabId,
-        'removed'
-      );
-    }
-  }
-
-  async handleWindowFocus(windowId) {
-    if (!this.activeSession || windowId === chrome.windows.WINDOW_ID_NONE) return;
-
-    // Check for distracting tabs in the focused window
-    const tabs = await chrome.tabs.query({ windowId });
-    const settings = await focusService.getSettings();
-
-    if (settings.autoCloseDistracting) {
-      for (const tab of tabs) {
-        if (!this.isProductiveTab(tab)) {
-          await this.handleDistractingTab(tab);
-        }
-      }
-    }
-  }
-
-  async handleIdleState(state) {
-    if (!this.activeSession) return;
-
-    if (state === 'idle' || state === 'locked') {
-      await focusService.pauseSession();
-    } else if (state === 'active') {
-      await focusService.resumeSession();
-    }
-  }
-
-  async handleDistractingTab(tab) {
-    await this.showNotification(
-      this.NOTIFICATION_TYPES.WARNING,
-      'Distracting Tab Detected',
-      'This tab will be closed to maintain focus.'
-    );
-
-    // Record interruption
-    await focusService.recordInterruption('distracting_tab', {
-      url: tab.url,
-      title: tab.title,
-      timestamp: Date.now()
-    });
-
-    // Close the tab
-    await chrome.tabs.remove(tab.id);
-  }
-
-  isProductiveTab(tab) {
-    if (!this.activeSession?.settings?.allowedDomains) return true;
-
     try {
-      const url = new URL(tab.url);
-      return this.activeSession.settings.allowedDomains.some(
-        domain => url.hostname.includes(domain)
-      );
+      chrome.notifications.create(this.NOTIFICATION_TYPES.COMPLETION, {
+        type: 'basic',
+        iconUrl: '/assets/images/focus/focus_icon.svg',
+        title: 'Focus Session Complete',
+        message: 'Great job! You\'ve completed your focus session.',
+        buttons: [{ title: 'Start New Session' }, { title: 'Take a Break' }]
+      });
+
+      await focusService.endSession(true);
+      this.stopMonitoring();
+      this.activeSession = null;
     } catch (error) {
-      console.error('Error checking tab productivity:', error);
-      return true; // Allow on error
+      console.error('Error handling session completion:', error);
     }
   }
 
-  async showNotification(type, title, message) {
-    await chrome.notifications.create(`focus_${type}_${Date.now()}`, {
-      type: 'basic',
-      iconUrl: '/assets/images/focus/focus_icon.svg',
-      title,
-      message,
-      priority: 2,
-      requireInteraction: type === this.NOTIFICATION_TYPES.BREAK
-    });
+  async suggestBreak() {
+    try {
+      const settings = await focusService.getSettings();
+
+      if (settings.focusModeSettings.autoStartBreaks) {
+        await this.startBreak();
+      } else {
+        chrome.notifications.create(this.NOTIFICATION_TYPES.BREAK, {
+          type: 'basic',
+          iconUrl: '/assets/images/focus/break-time.svg',
+          title: 'Time for a Break',
+          message: 'Taking regular breaks helps maintain productivity!',
+          buttons: [{ title: 'Start Break' }, { title: 'Skip Break' }],
+          requireInteraction: true
+        });
+      }
+    } catch (error) {
+      console.error('Error suggesting break:', error);
+    }
   }
 
-  async getSessionStatus() {
-    if (!this.activeSession) return null;
+  async startBreak() {
+    try {
+      await focusService.startBreak();
+      await analyticsService.trackEvent('break_started', {
+        timestamp: Date.now()
+      });
+    } catch (error) {
+      console.error('Error starting break:', error);
+    }
+  }
 
-    const now = Date.now();
-    const elapsed = now - this.activeSession.startTime;
-    const remaining = (this.activeSession.duration * 60 * 1000) - elapsed;
-
-    return {
-      active: true,
-      elapsed,
-      remaining,
-      paused: this.activeSession.paused,
-      breaks: this.activeSession.breaks,
-      interruptions: this.activeSession.interruptions,
-      progress: this.activeSession.progress
-    };
+  cleanup() {
+    this.stopMonitoring();
+    this.activeSession = null;
+    this.initialized = false;
   }
 }
 

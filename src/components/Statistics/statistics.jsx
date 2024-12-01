@@ -1,6 +1,6 @@
 // src/components/Statistics/statistics.jsx
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useQuery } from 'react-query';
 import ProductivityChart from './ProductivityChart';
 import FocusHeatmap from './FocusHeatmap';
@@ -13,6 +13,8 @@ const Statistics = () => {
   const [timeRange, setTimeRange] = useState('week');
   const [activeTab, setActiveTab] = useState('overview');
   const [exportLoading, setExportLoading] = useState(false);
+  const [currentSession, setCurrentSession] = useState(null);
+  const [settings, setSettings] = useState(null);
 
   // Fetch statistics data
   const { data: stats, isLoading: statsLoading } = useQuery(
@@ -40,6 +42,7 @@ const Statistics = () => {
         exportDate: new Date().toISOString(),
         statistics: stats,
         focusHistory,
+        browserActivity: stats.browserStats,
         version: '1.0'
       };
 
@@ -96,7 +99,7 @@ const Statistics = () => {
         </div>
 
         <div className="flex space-x-2">
-          {['overview', 'sessions', 'patterns'].map((tab) => (
+          {['overview', 'sessions', 'patterns', 'browser-activity'].map((tab) => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
@@ -106,7 +109,7 @@ const Statistics = () => {
                   : 'text-gray-600 hover:bg-gray-100'
               }`}
             >
-              {tab}
+              {tab.replace('-', ' ')}
             </button>
           ))}
         </div>
@@ -282,6 +285,145 @@ const Statistics = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {activeTab === 'browser-activity' && (
+        <div className="space-y-6">
+          {/* Browser Usage Summary */}
+          <div className="bg-white p-4 rounded-lg shadow">
+            <h3 className="text-lg font-medium mb-4">Browser Usage Summary</h3>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="p-4 border rounded-lg">
+                <h4 className="text-sm font-medium text-gray-500">Total Active Time</h4>
+                <p className="text-2xl font-bold">{formatDuration(stats.browserStats.totalActiveTime)}</p>
+              </div>
+              <div className="p-4 border rounded-lg">
+                <h4 className="text-sm font-medium text-gray-500">Tabs Opened</h4>
+                <p className="text-2xl font-bold">{stats.browserStats.tabsOpened}</p>
+              </div>
+              <div className="p-4 border rounded-lg">
+                <h4 className="text-sm font-medium text-gray-500">Tab Switches</h4>
+                <p className="text-2xl font-bold">{stats.browserStats.tabSwitches}</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Detailed Activity Metrics */}
+          <div className="bg-white p-4 rounded-lg shadow">
+            <h3 className="text-lg font-medium mb-4">Activity Metrics</h3>
+            <div className="space-y-4">
+              <div className="flex justify-between items-center">
+                <span>Keystrokes</span>
+                <span className="font-medium">{stats.browserStats.keystrokes}</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span>Mouse Clicks</span>
+                <span className="font-medium">{stats.browserStats.clicks}</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span>Mouse Distance (pixels)</span>
+                <span className="font-medium">{stats.browserStats.mouseDistance.toFixed(0)}</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Most Visited Sites */}
+          <div className="bg-white p-4 rounded-lg shadow">
+            <h3 className="text-lg font-medium mb-4">Most Visited Sites</h3>
+            <div className="space-y-3">
+              {stats.browserStats.topSites.map((site, index) => (
+                <div key={index} className="flex justify-between items-center">
+                  <span className="truncate max-w-md">{site.url}</span>
+                  <span className="text-gray-500">{site.visits} visits</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+            {/* Navigation */}
+            <div className="flex space-x-2 border-b pb-2">
+        <button
+          onClick={() => setActiveView('session')}
+          className={`px-4 py-2 rounded-lg ${
+            activeView === 'session'
+              ? 'bg-blue-500 text-white'
+              : 'text-gray-600 hover:bg-gray-100'
+          }`}
+        >
+          Focus Heat Map
+        </button>
+        <button
+          onClick={() => setActiveView('workspace')}
+          className={`px-4 py-2 rounded-lg ${
+            activeView === 'workspace'
+              ? 'bg-blue-500 text-white'
+              : 'text-gray-600 hover:bg-gray-100'
+          }`}
+        >
+          Productivity Chart
+        </button>
+        <button
+          onClick={() => setActiveView('preferences')}
+          className={`px-4 py-2 rounded-lg ${
+            activeView === 'preferences'
+              ? 'bg-blue-500 text-white'
+              : 'text-gray-600 hover:bg-gray-100'
+          }`}
+        >
+          Session Report
+        </button>
+      </div>
+
+      {/* Active View */}
+      {activeView === 'Focus Heat Map' && (
+        <FocusHeatmap
+          activeSession={currentSession}
+          onWorkspaceChange={async (workspace) => {
+            try {
+              if (currentSession) {
+                await focusService.updateSession({
+                  ...currentSession,
+                  workspace: workspace.id
+                });
+              }
+            } catch (error) {
+              console.warn('Failed to update session workspace:', error);
+            }
+          }}
+        />
+      )}
+
+      {activeView === 'Productivity Chart' && (
+        <ProductivityChart
+          activeSession={currentSession}
+          onWorkspaceChange={async (workspace) => {
+            try {
+              if (currentSession) {
+                await focusService.updateSession({
+                  ...currentSession,
+                  workspace: workspace.id
+                });
+              }
+            } catch (error) {
+              console.warn('Failed to update session workspace:', error);
+            }
+          }}
+        />
+      )}
+
+      {activeView === 'Session Report' && (
+        <SessionReport
+          settings={settings}
+          onSettingsChange={async (newSettings) => {
+            try {
+              await focusService.updateSettings(newSettings);
+              setSelectedDuration(newSettings.focusModeSettings?.defaultDuration || 25);
+            } catch (error) {
+              console.warn('Failed to update settings:', error);
+            }
+          }}
+        />
       )}
     </div>
   );

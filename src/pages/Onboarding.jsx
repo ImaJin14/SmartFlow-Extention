@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import PropTypes from 'prop-types';
+import { useNavigate } from 'react-router-dom';
 
 const OnboardingStep = ({ title, description, image, isActive }) => (
   <div className={`transition-opacity duration-300 ${isActive ? 'opacity-100' : 'opacity-0 hidden'}`}>
@@ -14,6 +15,7 @@ const OnboardingStep = ({ title, description, image, isActive }) => (
 );
 
 const Onboarding = () => {
+  const navigate = useNavigate();
   const [currentStep, setCurrentStep] = useState(0);
 
   const steps = [
@@ -33,6 +35,11 @@ const Onboarding = () => {
       image: "../../assets/images/focus-mode.png"
     },
     {
+      title: "Track Your Progress",
+      description: "Monitor your productivity with detailed statistics and insights. View your focus time, productivity trends, and usage patterns to optimize your workflow.",
+      image: "../../assets/images/statistics.png"
+    },
+    {
       title: "Customize Your Experience",
       description: "Head to the settings page to customize SmartFlow according to your preferences. You can enable dark mode, set up automatic backups, and more.",
       image: "../../assets/images/settings.png"
@@ -41,8 +48,8 @@ const Onboarding = () => {
 
   const completeOnboarding = () => {
     chrome.storage.local.set({ onboardingComplete: true }, () => {
-      window.location.href = 'popup.html';
-    });
+      navigate('/statistics');
+        });
   };
 
   const handleNext = () => {

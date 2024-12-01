@@ -9,6 +9,7 @@ import Footer from '../components/Footer';
 import TabGroupList from '../components/TabGroup/TabGroupList';
 import FocusModePanel from '../components/FocusMode/FocusModePanel';
 import Statistics from '../components/Statistics/statistics';
+import Settings from '../components/settings/Settings';
 import { focusService } from '../services/focusService';
 import { analyticsService } from '../services/analyticsService';
 
@@ -132,6 +133,15 @@ const PopupContent = () => {
               path="/statistics" 
               element={
                 <Statistics 
+                  activeSession={activeSession}
+                  settings={settings}
+                />
+              } 
+            />
+            <Route 
+              path="/settings" 
+              element={
+                <Settings  
                   activeSession={activeSession}
                   settings={settings}
                 />

@@ -31,24 +31,30 @@ class ContextDetector {
     this.ANALYSIS_INTERVAL = 5 * 60 * 1000; // 5 minutes
   }
 
-  initialize() {
-    this.setupEventListeners();
-    this.startPeriodicAnalysis();
+  async initialize() {
+    try {
+      this.setupEventListeners();
+      this.startPeriodicAnalysis();
+      console.log('Context Detector initialized');
+    } catch (error) {
+      console.error('Error initializing Context Detector:', error);
+    }
   }
 
   setupEventListeners() {
-    // Tab focus events
+    // Tab activity
     chrome.tabs.onActivated.addListener(this.handleTabActivated.bind(this));
     chrome.tabs.onUpdated.addListener(this.handleTabUpdated.bind(this));
 
-    // Window focus events
+    // Window focus
     chrome.windows.onFocusChanged.addListener(this.handleWindowFocus.bind(this));
 
-    // Activity monitoring
+    // Activity monitoring from content scripts
     chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (message.type === 'ACTIVITY_UPDATE') {
         this.handleActivityUpdate(message.data);
       }
+      return true;
     });
   }
 
@@ -98,11 +104,15 @@ class ContextDetector {
   }
 
   async checkForContextChange(tab) {
-    const currentContext = await this.detectWorkContext(tab);
-    const previousContext = await this.getPreviousContext();
+    try {
+      const currentContext = await this.detectWorkContext(tab);
+      const previousContext = await this.getPreviousContext();
 
-    if (this.isSignificantContextChange(previousContext, currentContext)) {
-      await this.handleContextChange(currentContext);
+      if (this.isSignificantContextChange(previousContext, currentContext)) {
+        await this.handleContextChange(currentContext);
+      }
+    } catch (error) {
+      console.error('Error checking for context change:', error);
     }
   }
 
@@ -111,17 +121,14 @@ class ContextDetector {
       const url = new URL(tab.url);
       const domain = url.hostname;
 
-      // Get active tabs and their groups
-      const [tabs, groups] = await Promise.all([
-        chrome.tabs.query({ currentWindow: true }),
-        chrome.tabGroups.query({ currentWindow: true })
-      ]);
+      // Get active tabs and groups
+      const tabs = await chrome.tabs.query({ currentWindow: true });
+      const groups = await chrome.tabGroups.query({ currentWindow: true });
 
-      // Analyze current context
-      const context = {
+      return {
         mainDomain: domain,
         timestamp: Date.now(),
-        type: this.classifyContextType(domain, tabs),
+        type: await this.classifyContextType(domain, tabs),
         productivity: await this.calculateProductivityScore(tabs),
         relatedDomains: this.findRelatedDomains(tabs),
         tabGroups: groups.map(g => ({
@@ -132,70 +139,73 @@ class ContextDetector {
         metrics: {
           totalTabs: tabs.length,
           groupedTabs: tabs.filter(t => t.groupId !== -1).length,
-          uniqueDomains: new Set(tabs.map(t => new URL(t.url).hostname)).size
+          uniqueDomains: new Set(tabs.map(t => {
+            try {
+              return new URL(t.url).hostname;
+            } catch {
+              return '';
+            }
+          })).size
         }
       };
-
-      return context;
     } catch (error) {
       console.error('Error detecting work context:', error);
       return null;
     }
   }
 
-  classifyContextType(domain, tabs) {
-    const domainPatterns = {
-      development: ['github.com', 'gitlab.com', 'stackoverflow.com', 'developer.'],
+  async classifyContextType(domain, tabs) {
+    const settings = await focusService.getSettings();
+    
+    const patterns = {
+      development: ['github.com', 'gitlab.com', 'stackoverflow.com'],
       communication: ['slack.com', 'teams.', 'meet.', 'zoom.us'],
-      productivity: ['docs.', 'notion.so', 'trello.com', 'asana.com'],
-      research: ['scholar.', 'research.', 'academic.', 'pdf'],
-      social: ['facebook.com', 'twitter.com', 'instagram.com', 'linkedin.com']
+      productivity: settings.focusModeSettings.allowedDomains,
+      research: ['scholar.', 'research.', 'docs.'],
+      social: ['facebook.com', 'twitter.com', 'instagram.com']
     };
 
     // Check main domain
-    for (const [type, patterns] of Object.entries(domainPatterns)) {
-      if (patterns.some(pattern => domain.includes(pattern))) {
+    for (const [type, domains] of Object.entries(patterns)) {
+      if (domains.some(d => domain.includes(d))) {
         return type;
       }
     }
 
-    // Check tab patterns
+    // Check overall tab pattern
     const domainCounts = {};
     tabs.forEach(tab => {
       try {
         const tabDomain = new URL(tab.url).hostname;
-        for (const [type, patterns] of Object.entries(domainPatterns)) {
-          if (patterns.some(pattern => tabDomain.includes(pattern))) {
+        for (const [type, domains] of Object.entries(patterns)) {
+          if (domains.some(d => tabDomain.includes(d))) {
             domainCounts[type] = (domainCounts[type] || 0) + 1;
           }
         }
       } catch (error) {
-        console.error('Error processing tab URL:', error);
+        console.warn('Error processing tab URL:', error);
       }
     });
 
-    // Return most common type
-    return Object.entries(domainCounts)
-      .sort(([, a], [, b]) => b - a)[0]?.[0] || 'general';
+    const dominantType = Object.entries(domainCounts)
+      .sort(([, a], [, b]) => b - a)[0];
+
+    return dominantType ? dominantType[0] : 'general';
   }
 
   async calculateProductivityScore(tabs) {
-    const settings = await focusService.getSettings();
-    const allowedDomains = settings.allowedDomains;
-
-    let productiveTabs = 0;
-    tabs.forEach(tab => {
-      try {
-        const domain = new URL(tab.url).hostname;
-        if (allowedDomains.some(allowed => domain.includes(allowed))) {
+    try {
+      let productiveTabs = 0;
+      for (const tab of tabs) {
+        if (await focusService.isProductiveTab(tab)) {
           productiveTabs++;
         }
-      } catch (error) {
-        console.error('Error calculating productivity score:', error);
       }
-    });
-
-    return productiveTabs / tabs.length;
+      return productiveTabs / tabs.length;
+    } catch (error) {
+      console.error('Error calculating productivity score:', error);
+      return 0;
+    }
   }
 
   findRelatedDomains(tabs) {
@@ -205,7 +215,7 @@ class ContextDetector {
         const domain = new URL(tab.url).hostname;
         domains.set(domain, (domains.get(domain) || 0) + 1);
       } catch (error) {
-        console.error('Error finding related domains:', error);
+        console.warn('Error processing domain:', error);
       }
     });
 
@@ -273,27 +283,27 @@ class ContextDetector {
   }
 
   async suggestFocusMode(context) {
-    const notification = {
-      type: 'basic',
-      iconUrl: '/assets/images/focus/flow-state.svg',
-      title: 'Focus Mode Suggested',
-      message: `You seem to be in a productive workflow. Would you like to enable Focus Mode?`,
-      buttons: [
-        { title: 'Enable Focus Mode' },
-        { title: 'Maybe Later' }
-      ],
-      requireInteraction: true
-    };
-
-    chrome.notifications.create('focus_suggestion', notification);
+    try {
+      chrome.notifications.create('focus_suggestion', {
+        type: 'basic',
+        iconUrl: '/assets/images/focus/flow-state.svg',
+        title: 'Focus Mode Suggested',
+        message: 'You seem to be in a productive workflow. Would you like to enable Focus Mode?',
+        buttons: [
+          { title: 'Enable Focus Mode' },
+          { title: 'Maybe Later' }
+        ],
+        requireInteraction: true
+      });
+    } catch (error) {
+      console.error('Error suggesting focus mode:', error);
+    }
   }
 
   async analyzeWorkContext() {
     try {
       const now = Date.now();
-      const timeSinceLastAnalysis = now - this.lastAnalysis;
-
-      if (timeSinceLastAnalysis < this.ANALYSIS_INTERVAL) return;
+      if (now - this.lastAnalysis < this.ANALYSIS_INTERVAL) return;
 
       const tabs = await chrome.tabs.query({ currentWindow: true });
       const context = await this.detectWorkContext(tabs[0]);

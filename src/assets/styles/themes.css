@@ -1,0 +1,186 @@
+/* src/assets/styles/theme.css */
+
+/* Dark mode styles */
+.dark-mode {
+    background-color: #111827; /* bg-gray-900 */
+  }
+  
+  .dark-mode .bg-white {
+    background-color: #1f2937; /* bg-gray-800 */
+  }
+  
+  .dark-mode .text-gray-700 {
+    color: #e5e7eb; /* text-gray-200 */
+  }
+  
+  .dark-mode .border-gray-300 {
+    border-color: #4b5563; /* border-gray-600 */
+  }
+  
+  /* Theme transition */
+  * {
+    transition: background-color 0.3s ease, color 0.3s ease;
+  }
+  
+  /* Component-specific dark mode styles */
+  .dark-mode .stats-card {
+    background-color: #1f2937;
+    color: #e5e7eb;
+  }
+  
+  .dark-mode .chart-container {
+    background-color: #1f2937;
+    border-color: #4b5563;
+  }
+  
+  .dark-mode .sidebar {
+    background-color: #1f2937;
+  }
+  
+  .dark-mode .header {
+    background-color: #111827;
+    border-color: #4b5563;
+  }
+  
+  .dark-mode .button-primary {
+    background-color: #3b82f6;
+    color: white;
+  }
+  
+  .dark-mode .button-secondary {
+    background-color: #1f2937;
+    border-color: #4b5563;
+    color: #e5e7eb;
+  }
+  
+  .dark-mode .input {
+    background-color: #374151;
+    border-color: #4b5563;
+    color: #e5e7eb;
+  }
+  
+  .dark-mode .select {
+    background-color: #374151;
+    border-color: #4b5563;
+    color: #e5e7eb;
+  }
+  
+  .dark-mode .card {
+    background-color: #1f2937;
+    border-color: #4b5563;
+  }
+  
+  .dark-mode .text-primary {
+    color: #e5e7eb;
+  }
+  
+  .dark-mode .text-secondary {
+    color: #9ca3af;
+  }
+
+.settings-container {
+    padding: 1rem;
+  }
+  
+  .settings-card {
+    padding: 1rem;
+    border-radius: 0.5rem;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  }
+  
+  .settings-title {
+    font-size: 1.125rem;
+    font-weight: 500;
+    margin-bottom: 1rem;
+  }
+  
+  .settings-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 1rem;
+  }
+  
+  .settings-label {
+    font-size: 0.875rem;
+  }
+  
+  .theme-toggle {
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+  }
+  
+  .toggle-slider {
+    position: relative;
+    width: 2.75rem;
+    height: 1.5rem;
+    background-color: #e5e7eb;
+    border-radius: 9999px;
+    margin: 0 0.5rem;
+  }
+  
+  .toggle-slider:before {
+    content: '';
+    position: absolute;
+    height: 1.25rem;
+    width: 1.25rem;
+    left: 0.125rem;
+    bottom: 0.125rem;
+    background-color: white;
+    border-radius: 50%;
+    transition: transform 0.3s ease;
+  }
+  
+  input:checked + .toggle-slider {
+    background-color: #3b82f6;
+  }
+  
+  input:checked + .toggle-slider:before {
+    transform: translateX(1.25rem);
+  }
+  
+  .settings-loader {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 1rem;
+  }
+  
+  .loader-spinner {
+    width: 1.5rem;
+    height: 1.5rem;
+    border: 2px solid #e5e7eb;
+    border-top-color: #3b82f6;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+  }
+  
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  
+  /* Dark mode specific styles */
+  .dark-mode .settings-card {
+    background-color: #1f2937;
+    border-color: #4b5563;
+  }
+  
+  .dark-mode .settings-title,
+  .dark-mode .settings-label {
+    color: #e5e7eb;
+  }
+  
+  .dark-mode .toggle-slider {
+    background-color: #4b5563;
+  }
+  
+  .dark-mode .toggle-slider:before {
+    background-color: #e5e7eb;
+  }
+  
+  .dark-mode input:checked + .toggle-slider {
+    background-color: #3b82f6;
+  }

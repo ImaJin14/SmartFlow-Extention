@@ -9,60 +9,105 @@ const SessionSelector = ({ onSessionStart }) => {
   const [customDuration, setCustomDuration] = useState('');
   const [showCustom, setShowCustom] = useState(false);
   const [recentSessions, setRecentSessions] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [settings, setSettings] = useState(null);
   const [suggestion, setSuggestion] = useState(null);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
-    const initializeSelector = async () => {
-      try {
-        const [settings, history, analytics] = await Promise.all([
-          focusService.getSettings(),
-          focusService.getSessionHistory(5),
-          analyticsService.getAnalyticsSummary()
-        ]);
-
-        setSettings(settings);
-        setRecentSessions(history);
-
-        // Generate session suggestion based on analytics
-        const suggestedDuration = calculateSuggestedDuration(analytics);
-        setSuggestion(suggestedDuration);
-        
-        // Set default duration from settings
-        setSelectedDuration(settings.defaultDuration);
-      } catch (error) {
-        console.error('Error initializing session selector:', error);
-      }
-    };
-
     initializeSelector();
   }, []);
+
+  const initializeSelector = async () => {
+    try {
+      setLoading(true);
+      setError(null);
+
+      // Get settings with fallback
+      let userSettings = focusService.DEFAULT_SETTINGS;
+      try {
+        userSettings = await focusService.getSettings();
+        userSettings = {
+          ...focusService.DEFAULT_SETTINGS,
+          ...userSettings,
+          focusModeSettings: {
+            ...focusService.DEFAULT_SETTINGS.focusModeSettings,
+            ...userSettings.focusModeSettings,
+          },
+        };
+      } catch (error) {
+        console.warn('Failed to load settings, using defaults:', error);
+      }
+      setSettings(userSettings);
+
+      // Get session history with fallback
+      let history = [];
+      try {
+        history = await focusService.getSessionHistory(5) || [];
+      } catch (error) {
+        console.warn('Failed to load session history:', error);
+      }
+      setRecentSessions(history);
+
+      // Get analytics with fallback
+      try {
+        const analytics = await analyticsService.getAnalyticsSummary();
+        if (analytics) {
+          const suggestedDuration = calculateSuggestedDuration(analytics);
+          setSuggestion(suggestedDuration);
+        }
+      } catch (error) {
+        console.warn('Failed to load analytics:', error);
+      }
+
+      // Set default duration from settings
+      setSelectedDuration(userSettings?.focusModeSettings?.defaultDuration || 25);
+
+    } catch (error) {
+      console.error('Error initializing session selector:', error);
+      setError('Failed to initialize. Using default settings.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const calculateSuggestedDuration = (analytics) => {
     if (!analytics?.trends?.length) return null;
 
-    const mostProductiveSessions = analytics.trends
-      .flatMap(day => day.sessions)
+    const sessions = analytics.trends
+      .map(day => day.sessions || [])
+      .flat()
+      .filter(session => session && session.productivityScore);
+
+    if (sessions.length === 0) return null;
+
+    const sortedSessions = sessions
       .sort((a, b) => (b.productivityScore || 0) - (a.productivityScore || 0))
       .slice(0, 3);
 
-    if (mostProductiveSessions.length === 0) return null;
+    if (sortedSessions.length === 0) return null;
 
     const avgDuration = Math.round(
-      mostProductiveSessions.reduce((acc, session) => acc + session.duration, 0) / 
-      mostProductiveSessions.length / 
-      60000 // Convert ms to minutes
+      sortedSessions.reduce((acc, session) => acc + (session.duration || 0), 0) /
+      sortedSessions.length /
+      60000
     );
 
     return {
-      duration: avgDuration,
-      confidence: calculateConfidenceScore(mostProductiveSessions)
+      duration: avgDuration || 25,
+      confidence: calculateConfidenceScore(sortedSessions)
     };
   };
 
   const calculateConfidenceScore = (sessions) => {
-    const scores = sessions.map(s => s.productivityScore || 0);
+    if (!sessions || sessions.length === 0) return 0;
+
+    const scores = sessions
+      .map(s => s.productivityScore || 0)
+      .filter(score => score > 0);
+
+    if (scores.length === 0) return 0;
+
     const avgScore = scores.reduce((a, b) => a + b, 0) / scores.length;
     return Math.round(avgScore * 100) / 100;
   };
@@ -85,22 +130,38 @@ const SessionSelector = ({ onSessionStart }) => {
   };
 
   const handleSubmit = async () => {
-    setLoading(true);
     try {
+      setLoading(true);
+      setError(null);
       const duration = showCustom ? Number(customDuration) : selectedDuration;
       await onSessionStart(duration);
     } catch (error) {
       console.error('Error starting focus session:', error);
+      setError('Failed to start session. Please try again.');
     } finally {
       setLoading(false);
     }
   };
 
+  if (loading) {
+    return (
+      <div className="flex justify-center items-center p-4">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
+      {error && (
+        <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative">
+          <span className="block sm:inline">{error}</span>
+        </div>
+      )}
+
       <div className="space-y-4">
         <h3 className="text-lg font-medium">Select Focus Duration</h3>
-        
+
         {suggestion && (
           <div className="bg-blue-50 p-3 rounded-lg">
             <p className="text-sm text-blue-800">
@@ -146,18 +207,18 @@ const SessionSelector = ({ onSessionStart }) => {
         </div>
       </div>
 
-      {recentSessions.length > 0 && (
+      {recentSessions && recentSessions.length > 0 && (
         <div className="space-y-2">
           <h4 className="text-sm font-medium text-gray-600">Recent Sessions</h4>
           <div className="space-y-1">
             {recentSessions.map((session, index) => (
-              <div 
+              <div
                 key={index}
                 className="flex justify-between items-center p-2 bg-gray-50 rounded-lg text-sm"
               >
-                <span>{session.duration} minutes</span>
+                <span>{session.duration || 0} minutes</span>
                 <span className="text-gray-500">
-                  {new Date(session.startTime).toLocaleDateString()}
+                  {new Date(session.startTime || Date.now()).toLocaleDateString()}
                 </span>
               </div>
             ))}
@@ -177,9 +238,9 @@ const SessionSelector = ({ onSessionStart }) => {
         {loading ? 'Starting...' : 'Start Focus Session'}
       </button>
 
-      {settings?.breakReminders && (
+      {settings?.focusModeSettings?.breakReminders && (
         <p className="text-sm text-gray-500 text-center">
-          Break reminder every {settings.breakDuration} minutes
+          Break reminder every {settings.focusModeSettings.breakDuration || 5} minutes
         </p>
       )}
     </div>
