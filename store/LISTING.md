@@ -1,7 +1,6 @@
 # Chrome Web Store listing
 
 Everything to paste into the Developer Dashboard when submitting `release/smartflow-1.0.0.zip`.
-Items marked **TODO** need a decision or a detail only you have.
 
 ## Store listing tab
 
@@ -67,7 +66,9 @@ Shortcuts: Alt+Shift+S opens SmartFlow. Alt+Shift+F starts, pauses or resumes a 
 
 The sites shown in the screenshots are fictional sample data.
 
-**Support / homepage URL:** **TODO** (for example the GitHub repository or its issues page)
+**Homepage URL:** https://github.com/ImaJin14/SmartFlow-Extention
+
+**Support URL:** https://github.com/ImaJin14/SmartFlow-Extention/issues
 
 ## Privacy tab
 
@@ -93,7 +94,7 @@ SmartFlow helps people return to their work: it saves sets of open tabs as works
 - All other categories (personally identifiable information, health, financial, authentication, personal communications, location, user activity, website content): No.
 - Certify all three statements: data is not sold to third parties; not used or transferred for purposes unrelated to the single purpose; not used or transferred to determine creditworthiness or for lending.
 
-**Privacy policy URL:** **TODO**. Publish `store/PRIVACY.md` at a public address (GitHub Pages, or the file's page in a public repository) and paste the link. Fill in the contact line in that file first.
+**Privacy policy URL:** https://github.com/ImaJin14/SmartFlow-Extention/blob/main/store/PRIVACY.md
 
 ## Distribution tab
 
@@ -115,9 +116,8 @@ The full manager is at the expand icon in the popup's top-right corner.
 ## Before you submit
 
 1. Register a Chrome Web Store developer account at https://chrome.google.com/webstore/devconsole (one-time US$5 fee, paid to Google) and verify your email address.
-2. Fill in the two **TODO** items above.
-3. Run `npm run check` and `npm run package`.
-4. Load `dist/` in your own Chrome (chrome://extensions → Developer mode → Load unpacked) and use it for a day.
-5. In the dashboard choose New item, upload `release/smartflow-1.0.0.zip`, complete the three tabs from this file, and Submit for review.
+2. Run `npm run check` and `npm run package`.
+3. Load `dist/` in your own Chrome (chrome://extensions → Developer mode → Load unpacked) and use it for a day.
+4. In the dashboard choose New item, upload `release/smartflow-1.0.0.zip`, complete the three tabs from this file, and Submit for review.
 
 For every later release, raise `version` in both `public/manifest.json` and `package.json`; the store rejects a repeated version number.

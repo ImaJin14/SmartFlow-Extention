@@ -47,4 +47,4 @@ If this policy changes, the new version will be published at this address with a
 
 ## Contact
 
-Questions about this policy: **[add your support email or issue tracker link before publishing]**
+Questions about this policy: open an issue at https://github.com/ImaJin14/SmartFlow-Extention/issues
