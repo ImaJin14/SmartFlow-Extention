@@ -1,6 +1,7 @@
 {
   "name": "smartflow",
   "version": "1.1.0",
+  "license": "MIT",
   "private": true,
   "description": "Save your tabs as workspaces, restore them in one click, focus with a timer, and ask Flow to do it for you.",
   "type": "module",

@@ -116,8 +116,9 @@ SmartFlow helps people return to and stay on their work in the browser: it saves
 - "Web history": **Yes**. The extension reads the URLs and titles of open tabs, stores the ones the user chooses to save, and sends them to the user's chosen AI provider when the assistant needs them.
 - "Website content": **Yes**. When the user asks the assistant to read a page on a site they allowed, that page's text is sent to their chosen AI provider (or stays on the device when the built-in model is used).
 - "Authentication information": **Yes**. The user's own AI provider API key is stored in the browser and sent to that provider to authorise their requests.
-- "User activity": **Yes**, to be safe. The assistant clicks and types on pages at the user's request.
-- All other categories (personally identifiable information, health, financial, personal communications, location): No.
+- "User activity": **No**. The form defines this as monitoring what the user does (network monitoring, clicks, mouse position, scroll, keystroke logging). SmartFlow records none of that; the assistant performs clicks and typing at the user's request, it does not log the user's own.
+- "Personal communications": **No**. SmartFlow does not collect emails, texts or chat messages. If the user asks the assistant to read a page that happens to show messages, that is covered by "Website content".
+- All other categories (personally identifiable information, health, financial, location): No.
 - These answers are a best reading of Google's form. Check each against the dashboard's own wording before you certify.
 - Certify all three statements: data is not sold to third parties; not used or transferred for purposes unrelated to the single purpose; not used or transferred to determine creditworthiness or for lending.
 
@@ -125,26 +126,19 @@ SmartFlow helps people return to and stay on their work in the browser: it saves
 
 ## Distribution tab
 
-- Visibility: Public (or Unlisted for a private beta first)
+- Visibility: Public
 - Regions: All regions
 - Pricing: Free
 
-## Notes for the reviewer (Test instructions field)
+## Notes for the reviewer (Test instructions field, 500 characters at most)
 
 ```
-No account or setup is needed.
-1. Open a few websites, then click the SmartFlow toolbar icon.
-2. Type a name and click Save to save the window as a workspace.
-3. Close those tabs, open the popup again and click Open beside the workspace. The pages reopen in a new window.
-4. Open the Focus tab in the popup and start a session to see the timer and toolbar badge.
-The full manager is at the expand icon in the popup's top-right corner.
-
-The Flow assistant (sparkle icon in the popup, or Alt+Shift+J) works with Chrome's built-in model (Flow → Provider → Built-in → Download model) or an API key from Anthropic, OpenAI or Google (Gemini):
-5. Open the manager, choose Flow, paste a key, press Check key, then Open Flow.
-6. Ask "what tabs do I have open?" or "save this window as Test".
-7. Ask "summarise this page" on any site: Chrome's permission prompt appears for that site only.
-Until a model is set up the assistant shows a setup message and does nothing else.
-Always-on listening ("Hey SmartFlow") is off by default: Flow → Voice → Listen for the wake phrase → Always. It needs a Gemini or OpenAI key.
+No account or login needed.
+1. Open a few websites, click the SmartFlow icon, type a name, click Save.
+2. Close those tabs, open the popup, click Open on the workspace: its pages reopen in a new window.
+3. Focus tab: start a session to see the timer and badge.
+4. Flow assistant (sparkle icon or Alt+Shift+J): in the manager choose Flow > Built-in > Download model (free, no key), or paste an Anthropic, OpenAI or Gemini key. Ask "what tabs are open?"
+Voice wake is off by default.
 ```
 
 ## Before you submit

@@ -85,3 +85,7 @@ Not covered by automated tests: the browser's own speech recognition and spoken 
 ## Releasing
 
 See `store/LISTING.md` for the store copy, permission justifications and submission steps.
+
+## Licence
+
+SmartFlow is released under the [MIT licence](LICENSE). Bundled third-party components keep their own terms, listed in [THIRD_PARTY.md](THIRD_PARTY.md).
