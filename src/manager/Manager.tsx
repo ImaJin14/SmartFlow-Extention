@@ -1,10 +1,11 @@
-import { FolderOpen, Layers, Lock, Puzzle, Settings as SettingsIcon, Timer, Undo2 } from 'lucide-react';
+import { FolderOpen, Layers, Lock, Puzzle, Settings as SettingsIcon, Sparkles, Timer, Undo2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { formatClock, remainingMs } from '../shared/focus';
 import type { Store } from '../shared/types';
 import { Logo } from '../ui/components';
 import { useHashRoute, useNow, useStore, useTheme } from '../ui/hooks';
 import { FocusPage } from './FocusPage';
+import { FlowPage } from './FlowPage';
 import { SettingsPage } from './SettingsPage';
 import { SaveDialog, WorkspaceDetail, WorkspacesPage } from './Workspaces';
 
@@ -17,7 +18,7 @@ export function Manager() {
   const now = useNow(!!session && !session.pausedAt);
 
   useEffect(() => {
-    const names: Record<string, string> = { workspaces: 'Workspaces', focus: 'Focus', settings: 'Settings', welcome: 'Welcome' };
+    const names: Record<string, string> = { workspaces: 'Workspaces', focus: 'Focus', flow: 'Flow', settings: 'Settings', welcome: 'Welcome' };
     document.title = `${names[section] ?? 'Workspaces'} · SmartFlow`;
     window.scrollTo(0, 0);
   }, [section, route]);
@@ -40,11 +41,12 @@ export function Manager() {
         <nav aria-label="Main" style={{ display: 'contents' }}>
           {link('workspaces', 'Workspaces', <FolderOpen size={17} aria-hidden="true" />, store && store.workspaces.length > 0 && <span className="count">{store.workspaces.length}</span>)}
           {link('focus', 'Focus', <Timer size={17} aria-hidden="true" />, session && <span className="count tabular">{formatClock(remainingMs(session, now))}</span>)}
+          {link('flow', 'Flow', <Sparkles size={17} aria-hidden="true" />)}
           {link('settings', 'Settings', <SettingsIcon size={17} aria-hidden="true" />)}
         </nav>
         <div className="sidebar-note">
           <Lock size={14} aria-hidden="true" style={{ flex: 'none', marginTop: 2 }} />
-          <span>Everything stays in this browser. No account, nothing uploaded.</span>
+          <span>Workspaces and history stay in this browser. Flow sends what you ask to the AI provider you choose.</span>
         </div>
       </aside>
       <main>{store ? <Page store={store} route={route} section={section} /> : <div className="page" role="status" aria-label="Loading" />}</main>
@@ -54,6 +56,7 @@ export function Manager() {
 
 function Page({ store, route, section }: { store: Store; route: string; section: string }) {
   if (section === 'focus') return <FocusPage store={store} />;
+  if (section === 'flow') return <FlowPage focus={route.split('/')[2]} />;
   if (section === 'settings') return <SettingsPage store={store} />;
   if (section === 'welcome') return <Welcome store={store} />;
   const id = route.split('/')[2];

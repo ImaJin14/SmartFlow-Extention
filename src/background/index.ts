@@ -1,4 +1,5 @@
-import { endsAt, isOverdue, pause, remainingMs, resume, toRecord } from '../shared/focus';
+import { clearFlowData, initFlow, flowNote } from '../flow/agent';
+import { endsAt, formatDuration, isOverdue, pause, remainingMs, resume, toRecord } from '../shared/focus';
 import { clampMinutes, KEYS, LAST_RESTORE_KEY, normalizeSettings, readStore, write } from '../shared/storage';
 import type { Reply, Request } from '../shared/rpc';
 import type {
@@ -182,6 +183,9 @@ async function finish(session: FocusSession): Promise<SessionRecord | null> {
     await write('history', [record, ...store.history].slice(0, MAX_HISTORY));
   }
   await setSession(null);
+  if (record.completed) {
+    flowNote(`Focus session complete: ${formatDuration(record.focusedMs)}${record.label ? ` on “${record.label}”` : ''}.`);
+  }
   if (record.completed && store.settings.notifications) {
     const minutes = Math.round(record.plannedMs / 60000);
     await chrome.notifications
@@ -378,6 +382,7 @@ const handlers: { [K in ApiName]: (payload: Api[K]['req']) => Promise<Api[K]['re
     await setSession(null);
     await chrome.storage.local.remove(Object.values(KEYS));
     await chrome.storage.session.remove(LAST_RESTORE_KEY);
+    await clearFlowData();
     return null;
   },
 };
@@ -421,7 +426,12 @@ chrome.idle.onStateChanged.addListener((state) => {
   }).catch(report);
 });
 
-chrome.commands.onCommand.addListener((command) => {
+chrome.commands.onCommand.addListener((command, tab) => {
+  if (command === 'open-flow') {
+    // Must be called directly in the shortcut's event for Chrome to allow opening the panel.
+    if (tab?.windowId !== undefined) chrome.sidePanel.open({ windowId: tab.windowId }).catch(report);
+    return;
+  }
   if (command !== 'toggle-focus') return;
   enqueue(async () => {
     const { session, settings } = await readStore();
@@ -440,6 +450,9 @@ chrome.notifications.onClicked.addListener((id) => {
 chrome.runtime.onInstalled.addListener(({ reason }) => {
   if (reason === 'install') chrome.tabs.create({ url: chrome.runtime.getURL('manager.html#/welcome') }).catch(report);
 });
+
+// Flow's tools run SmartFlow commands through the same queue as the popup and manager.
+initFlow((name, payload) => enqueue(() => handlers[name](payload)));
 
 chrome.idle.setDetectionInterval(IDLE_SECONDS);
 chrome.alarms

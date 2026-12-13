@@ -4,6 +4,7 @@ const path = require('node:path');
 const { mkdirSync, readFileSync } = require('node:fs');
 const launch = require('./chrome.cjs');
 const { startServer, OPEN_TABS, demoStore } = require('./demo.cjs');
+const startMock = require('./mock-llm.cjs');
 
 const root = path.resolve(__dirname, '..');
 const screens = path.join(root, 'store/screens');
@@ -92,6 +93,39 @@ const listing = path.join(root, 'store/listing');
     await setup.evaluate(`$rpc('focus.end')`);
     await theme('system');
 
+    // Flow, talking to the mock model so the conversation is the same every time.
+    const mock = await startMock();
+    try {
+      const flowRpc = (name, payload) => setup.evaluate(`chrome.runtime.sendMessage({ sff: ${JSON.stringify(name)}, payload: ${JSON.stringify(payload)} })`);
+      const panel = { width: 400, height: 760 };
+      const converse = async (p, lines) => {
+        for (const line of lines) {
+          await p.evaluate(`$fill('.composer textarea', ${JSON.stringify(line)}); $click('Send')`);
+          await p.waitFor(`document.querySelector('.ask-card') || (!document.querySelector('.spin') && [...document.querySelectorAll('.msg-user')].pop()?.innerText === ${JSON.stringify(line)} && document.querySelector('.transcript').lastElementChild.previousElementSibling?.classList.contains('msg-assistant'))`, `reply to ${line}`);
+        }
+      };
+      for (const mode of ['light', 'dark']) {
+        await theme(mode);
+        await flowRpc('settings.update', { provider: 'anthropic', anthropicKey: '', anthropicBaseUrl: '' });
+        await flowRpc('reset', {});
+        await shoot(`flow-setup-${mode}`, 'sidepanel.html', panel);
+        await shoot(`flow-settings-${mode}`, 'manager.html#/flow', { width: 1280, height: 1100 });
+        await flowRpc('settings.update', { anthropicKey: 'sk-ant-demo', anthropicBaseUrl: mock.url });
+        await shoot(`flow-empty-${mode}`, 'sidepanel.html', panel);
+        await shoot(`flow-chat-${mode}`, 'sidepanel.html', panel, (p) => converse(p, ['Save this window as Client Portal', 'Close the duplicate tabs', 'Start 50 minutes on the invoice table review']));
+        await setup.evaluate(`$rpc('focus.end')`);
+        await setup.evaluate(`(async () => { const all = await chrome.storage.local.get('sf.workspaces'); await chrome.storage.local.set({ 'sf.workspaces': all['sf.workspaces'].filter((w) => !w.id.includes('-') || w.id.startsWith('ws-')) }); })()`);
+        await flowRpc('reset', {});
+        await shoot(`flow-approval-${mode}`, 'sidepanel.html', panel, (p) => converse(p, ['Close everything except the portal tabs']));
+        await flowRpc('stop', {});
+        await flowRpc('reset', {});
+      }
+      await flowRpc('settings.update', { anthropicKey: '', anthropicBaseUrl: '' });
+      await theme('system');
+    } finally {
+      mock.server.close();
+    }
+
     // Listing images: the store wants 1280x800, so popup shots are set on a backdrop with a caption.
     const dataUrl = (name) => `data:image/png;base64,${readFileSync(path.join(screens, `${name}.png`)).toString('base64')}`;
     const compose = async (name, html, size = full) => {
@@ -107,7 +141,7 @@ const listing = path.join(root, 'store/listing');
       <div style="flex:1"><div style="display:flex;align-items:center;gap:10px;font-weight:700;font-size:20px;margin-bottom:28px">${logo(34)} SmartFlow</div>
       <h1 style="font-size:46px;line-height:1.1;letter-spacing:-0.03em;margin:0 0 18px;text-wrap:balance">${title}</h1>
       <p style="font-size:20px;line-height:1.5;margin:0;color:${dark ? '#a5b0bb' : '#56626f'}">${text}</p></div>
-      ${shots.map((s) => `<img src="${dataUrl(s)}" style="width:384px;height:580px;border-radius:16px;box-shadow:0 24px 60px rgb(16 24 32 / ${dark ? 60 : 22}%);flex:none">`).join('')}
+      ${shots.map((s) => `<img src="${dataUrl(s)}" style="width:384px;max-height:640px;object-fit:cover;object-position:top;border-radius:16px;box-shadow:0 24px 60px rgb(16 24 32 / ${dark ? 60 : 22}%);flex:none">`).join('')}
     </body></html>`;
     const fullShot = (name) => `<html><body style="margin:0"><img src="${dataUrl(name)}" style="display:block;width:1280px;height:800px"></body></html>`;
 
@@ -115,6 +149,7 @@ const listing = path.join(root, 'store/listing');
     await compose('2-workspace-library', fullShot('manager-workspaces-light'));
     await compose('3-tidy-tabs', hero('Find and tidy tabs in seconds.', 'Search every open tab, group a site’s tabs together and close duplicates.', ['popup-tabs-light']));
     await compose('4-focus', fullShot('manager-focus-running-light'));
+    await compose('5-flow', hero('Or just ask Flow.', 'Type or talk. Flow saves, finds, tidies and focuses for you, and asks before anything risky. Bring your own Claude, OpenAI or Gemini key.', ['flow-chat-light', 'flow-approval-light']));
     await compose('5-dark-and-private', hero('Calm, private, yours.', 'Light and dark themes. Everything stays in your browser: no account, no tracking, no access to page content.', ['popup-home-dark', 'popup-focus-running-dark'], true));
     await compose('promo-small-440x280', `<html><body style="${base}width:440px;height:280px;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:0 36px;box-sizing:border-box;background:linear-gradient(135deg,#eef6f7,#cfeaee);color:#17212b">
       <div style="display:flex;align-items:center;gap:12px;font-weight:750;font-size:30px;letter-spacing:-0.02em">${logo(48)} SmartFlow</div>

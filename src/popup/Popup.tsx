@@ -1,4 +1,4 @@
-import { ArrowRight, Check, FolderOpen, Layers, Maximize2, Pause, Play, Timer } from 'lucide-react';
+import { ArrowRight, Check, FolderOpen, Layers, Maximize2, Pause, Play, Sparkles, Timer } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatClock, formatDuration, remainingMs, summarize } from '../shared/focus';
 import { call } from '../shared/rpc';
@@ -35,6 +35,18 @@ export function Popup() {
             {formatClock(remainingMs(session, now))}
           </button>
         )}
+        <button
+          type="button"
+          className="icon-btn"
+          title="Ask Flow"
+          aria-label="Ask Flow"
+          onClick={() => {
+            // Opening the side panel must happen inside the click, before the popup closes.
+            if (live) void chrome.sidePanel.open({ windowId: live.windowId }).then(() => window.close());
+          }}
+        >
+          <Sparkles size={15} aria-hidden="true" />
+        </button>
         <button type="button" className="icon-btn" title="Open the full manager" aria-label="Open the full manager" onClick={() => void openManager().then(() => window.close())}>
           <Maximize2 size={15} aria-hidden="true" />
         </button>

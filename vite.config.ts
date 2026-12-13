@@ -17,6 +17,8 @@ export default defineConfig(({ mode }) => ({
       input: {
         popup: resolve(import.meta.dirname, 'popup.html'),
         manager: resolve(import.meta.dirname, 'manager.html'),
+        sidepanel: resolve(import.meta.dirname, 'sidepanel.html'),
+        offscreen: resolve(import.meta.dirname, 'offscreen.html'),
         background: resolve(import.meta.dirname, 'src/background/index.ts'),
       },
       output: {

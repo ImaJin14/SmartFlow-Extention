@@ -5,8 +5,9 @@ const { mkdtempSync, rmSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const path = require('node:path');
 
-module.exports = function launchChrome({ headless = true, args = [] } = {}) {
-  const profile = mkdtempSync(path.join(tmpdir(), 'smartflow-chrome-'));
+module.exports = function launchChrome({ headless = true, args = [], profileDir } = {}) {
+  // A given profile folder is kept afterwards; otherwise a throwaway one is made and removed.
+  const profile = profileDir ?? mkdtempSync(path.join(tmpdir(), 'smartflow-chrome-'));
   const browser = spawn(
     process.env.CHROME_BIN || 'google-chrome',
     [
@@ -60,7 +61,7 @@ module.exports = function launchChrome({ headless = true, args = [] } = {}) {
     browser.kill();
     for (const item of pending.values()) clearTimeout(item.timer);
     await new Promise((resolve) => setTimeout(resolve, 500));
-    rmSync(profile, { recursive: true, force: true });
+    if (!profileDir) rmSync(profile, { recursive: true, force: true });
   };
 
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

@@ -1,23 +1,26 @@
 {
   "name": "smartflow",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "Save your tabs as workspaces, restore them in one click, and stay on task with a focus timer.",
+  "description": "Save your tabs as workspaces, restore them in one click, focus with a timer, and ask Flow to do it for you.",
   "type": "module",
   "scripts": {
-    "dev": "vite build --watch --mode development",
-    "build": "tsc --noEmit && vite build",
+    "dev": "node scripts/copy-runtime.cjs && vite build --watch --mode development",
+    "build": "node scripts/copy-runtime.cjs && tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:browser": "npm run build && node scripts/smoke.cjs",
+    "test:browser": "npm run build && node scripts/smoke.cjs && node scripts/smoke-flow.cjs && node scripts/smoke-wake.cjs",
     "screenshots": "npm run build && node scripts/screenshots.cjs",
     "icons": "node scripts/icons.cjs",
     "start:chrome": "npm run build && node scripts/run.cjs",
     "package": "npm run build && node scripts/package.cjs",
-    "check": "npm run test && npm run test:browser"
+    "check": "npm run test && npm run test:browser",
+    "start:chrome:wake": "npm run build && WAKE_STANDIN=1 node scripts/run.cjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.16.0",
     "lucide-react": "^1.86.0",
+    "onnxruntime-web": "^1.31.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },

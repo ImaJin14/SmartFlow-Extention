@@ -124,7 +124,7 @@ export function SettingsPage({ store }: { store: Store }) {
           <Row title="Pause when I’m away" hint="Pauses after 5 minutes without input or when the screen locks, and resumes when you return.">
             <Switch label="Pause when I’m away" checked={settings.pauseWhenIdle} onChange={(pauseWhenIdle) => update({ pauseWhenIdle })} />
           </Row>
-          <Row title="Keyboard shortcuts" hint="Alt+Shift+S opens SmartFlow. Alt+Shift+F starts, pauses or resumes a session.">
+          <Row title="Keyboard shortcuts" hint="Alt+Shift+S opens SmartFlow. Alt+Shift+F starts, pauses or resumes a session. Alt+Shift+J opens Flow.">
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => void chrome.tabs.create({ url: 'chrome://extensions/shortcuts' })}>
               Change shortcuts
             </button>
@@ -146,7 +146,7 @@ export function SettingsPage({ store }: { store: Store }) {
               Import
             </button>
           </Row>
-          <Row title="Delete everything" hint="Removes all workspaces, focus history and settings from this device.">
+          <Row title="Delete everything" hint="Removes all workspaces, focus history, settings, and Flow’s API keys and memory from this device.">
             <button type="button" className="btn btn-secondary btn-sm" style={{ color: 'var(--danger)' }} onClick={() => setClearing(true)}>
               Delete all data
             </button>
@@ -155,7 +155,7 @@ export function SettingsPage({ store }: { store: Store }) {
       </section>
 
       <p className="small faint">
-        SmartFlow {chrome.runtime.getManifest().version}. Everything is stored in this browser on this device. SmartFlow has no account, no server and no analytics, and it never reads the content of the pages you visit.
+        SmartFlow {chrome.runtime.getManifest().version}. Workspaces, history and settings are stored in this browser on this device. SmartFlow has no account, no server and no analytics. Page content is only read when you ask Flow to, on sites you allow.
       </p>
 
       <ConfirmDialog
